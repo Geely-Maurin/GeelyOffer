@@ -47,22 +47,25 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
     return amount ? String(roundCents(amount)) : '0'
   }
 
-  return (
-    <div className="form-row">
-      <div className="form-group" style={{ maxWidth: '220px' }}>
-        <label htmlFor={`${idPrefix}-type`}>Type korting</label>
-        <select
-          id={`${idPrefix}-type`}
-          value={type}
-          onChange={(e) => { setEditing(null); onTypeChange(e.target.value); onValueChange(0) }}
-        >
-          {DISCOUNT_TYPES.map((t) => (
-            <option key={t} value={t}>{DISCOUNT_TYPE_LABELS[t]}</option>
-          ))}
-        </select>
-      </div>
+  const typeSelect = (
+    <div className="form-group" style={{ maxWidth: '220px' }}>
+      <label htmlFor={`${idPrefix}-type`}>Type korting</label>
+      <select
+        id={`${idPrefix}-type`}
+        value={type}
+        onChange={(e) => { setEditing(null); onTypeChange(e.target.value); onValueChange(0) }}
+      >
+        {DISCOUNT_TYPES.map((t) => (
+          <option key={t} value={t}>{DISCOUNT_TYPE_LABELS[t]}</option>
+        ))}
+      </select>
+    </div>
+  )
 
-      {type === 'percentage' ? (
+  if (type === 'percentage') {
+    return (
+      <div className="form-row">
+        {typeSelect}
         <div className="form-group" style={{ maxWidth: '220px' }}>
           <label htmlFor={`${idPrefix}-value`}>Korting (%)</label>
           <input
@@ -75,36 +78,43 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
             onChange={(e) => onValueChange(Math.min(100, Math.max(0, parse(e.target.value))))}
           />
         </div>
-      ) : (
-        <>
-          <div className="form-group" style={{ maxWidth: '220px' }}>
-            <label htmlFor={`${idPrefix}-incl`}>Korting incl. BTW (€)</label>
-            <input
-              id={`${idPrefix}-incl`}
-              type="number"
-              min="0"
-              max={maxFixed}
-              step="0.01"
-              value={shown('incl')}
-              onChange={(e) => handleFixedChange('incl', e.target.value)}
-              onBlur={() => setEditing(null)}
-            />
-          </div>
-          <div className="form-group" style={{ maxWidth: '220px' }}>
-            <label htmlFor={`${idPrefix}-excl`}>Korting excl. BTW (€)</label>
-            <input
-              id={`${idPrefix}-excl`}
-              type="number"
-              min="0"
-              max={Number.isFinite(maxFixed) ? roundCents(exclVat(maxFixed)) : undefined}
-              step="0.01"
-              value={shown('excl')}
-              onChange={(e) => handleFixedChange('excl', e.target.value)}
-              onBlur={() => setEditing(null)}
-            />
-          </div>
-        </>
-      )}
-    </div>
+      </div>
+    )
+  }
+
+  // Fixed amount: the type selector gets its own line so the incl. and excl. BTW fields
+  // always sit side by side (the form-row grid has two columns).
+  return (
+    <>
+      {typeSelect}
+      <div className="form-row">
+        <div className="form-group">
+          <label htmlFor={`${idPrefix}-incl`}>Korting incl. BTW (€)</label>
+          <input
+            id={`${idPrefix}-incl`}
+            type="number"
+            min="0"
+            max={maxFixed}
+            step="0.01"
+            value={shown('incl')}
+            onChange={(e) => handleFixedChange('incl', e.target.value)}
+            onBlur={() => setEditing(null)}
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor={`${idPrefix}-excl`}>Korting excl. BTW (€)</label>
+          <input
+            id={`${idPrefix}-excl`}
+            type="number"
+            min="0"
+            max={Number.isFinite(maxFixed) ? roundCents(exclVat(maxFixed)) : undefined}
+            step="0.01"
+            value={shown('excl')}
+            onChange={(e) => handleFixedChange('excl', e.target.value)}
+            onBlur={() => setEditing(null)}
+          />
+        </div>
+      </div>
+    </>
   )
 }
