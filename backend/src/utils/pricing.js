@@ -37,28 +37,45 @@ export function validatePricingInputs(basePrice, accessoriesPrice, discountType,
 // everything else, just not in what the discount percentage/amount is calculated against —
 // matching how the dealership's other quoting tool treats these: a discount reduces the
 // vehicle price and its configuration options, never a flat fee or bolt-on accessory.
+//
+// Every figure is rounded to whole cents *before* it feeds the next step, so the printed
+// ladder always adds up exactly: subtotalBeforeDiscount - discountAmount = total, and
+// subtotal (excl. BTW) + vat = total. Rounding only at the end could leave a one-cent gap
+// between the lines a customer sees on the offer.
 export function calculatePricing(basePrice, accessoriesPrice = 0, discountType = 'percentage', discountValue = 0, nonDiscountableAccessoriesPrice = 0) {
-  const subtotalBeforeDiscount = basePrice + accessoriesPrice; // incl. BTW
-  const discountableAmount = Math.max(0, subtotalBeforeDiscount - nonDiscountableAccessoriesPrice);
-  const discountAmount = discountType === 'fixed'
+  const subtotalBeforeDiscount = roundCents(basePrice + accessoriesPrice); // incl. BTW
+  const discountableAmount = Math.max(0, roundCents(subtotalBeforeDiscount - nonDiscountableAccessoriesPrice));
+  const discountAmount = roundCents(discountType === 'fixed'
     ? Math.min(discountValue, discountableAmount)
-    : (discountableAmount * discountValue) / 100;
-  const totalInclVat = subtotalBeforeDiscount - discountAmount;
-  const totalExclVat = totalInclVat / (1 + VAT_RATE);
-  const vat = totalInclVat - totalExclVat;
+    : (discountableAmount * discountValue) / 100);
+  const totalInclVat = roundCents(subtotalBeforeDiscount - discountAmount);
+  const totalExclVat = roundCents(totalInclVat / (1 + VAT_RATE));
+  const vat = roundCents(totalInclVat - totalExclVat);
 
   return {
-    basePrice: parseFloat(basePrice.toFixed(2)),
-    accessoriesPrice: parseFloat(accessoriesPrice.toFixed(2)),
-    subtotalBeforeDiscount: parseFloat(subtotalBeforeDiscount.toFixed(2)),
+    basePrice: roundCents(basePrice),
+    accessoriesPrice: roundCents(accessoriesPrice),
+    subtotalBeforeDiscount,
     discountType,
     discountValue,
-    discountAmount: parseFloat(discountAmount.toFixed(2)),
-    subtotal: parseFloat(totalExclVat.toFixed(2)), // total excl. BTW, after discount
-    vat: parseFloat(vat.toFixed(2)),
+    discountAmount,
+    subtotal: totalExclVat, // total excl. BTW, after discount
+    vat,
     vatRate: VAT_RATE,
-    total: parseFloat(totalInclVat.toFixed(2)) // total incl. BTW, after discount
+    total: totalInclVat // total incl. BTW, after discount
   };
+}
+
+// Rounds a euro amount to whole cents, half away from zero. Goes through the decimal
+// exponent notation rather than x * 100 so binary float artefacts (1.005 * 100 =
+// 100.49999...) don't round the wrong way.
+export function roundCents(amount) {
+  if (!Number.isFinite(amount)) return amount;
+  const sign = amount < 0 ? -1 : 1;
+  const abs = String(Math.abs(amount));
+  // Tiny/huge values already print in exponent form, where the string trick doesn't apply.
+  if (abs.includes('e')) return sign * Math.round(Math.abs(amount) * 100) / 100 || 0;
+  return sign * Number(Math.round(Number(`${abs}e2`)) + 'e-2') || 0;
 }
 
 export function getDiscountTier(quantity) {

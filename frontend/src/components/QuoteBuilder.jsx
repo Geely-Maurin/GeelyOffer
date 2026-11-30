@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { api, formatPrice } from '../utils/api'
 import {
-  DISCOUNT_TYPES, DISCOUNT_TYPE_LABELS,
   SINGLE_SELECT_CATEGORIES,
 } from '../utils/constants'
 import { accessoryAppliesToVehicle, standardPaintFor } from '../utils/accessoryScope'
@@ -11,6 +10,7 @@ import VehicleSelector from './VehicleSelector'
 import VariantSelector from './VariantSelector'
 import AccessoriesSelector from './AccessoriesSelector'
 import PricingSummary from './PricingSummary'
+import DiscountInputs from './DiscountInputs'
 import CustomerForm from './CustomerForm'
 import TradeInForm from './TradeInForm'
 import MissingCustomerInfoModal from './MissingCustomerInfoModal'
@@ -414,39 +414,14 @@ function QuoteBuilder({ onQuoteCreated }) {
 
               <div className="card">
                 <div className="section-kicker">Korting</div>
-                <div className="form-row">
-                  <div className="form-group" style={{ maxWidth: '220px' }}>
-                    <label>Type korting</label>
-                    <select value={discountType} onChange={(e) => { setDiscountType(e.target.value); setDiscountValue(0) }}>
-                      {DISCOUNT_TYPES.map((t) => (
-                        <option key={t} value={t}>{DISCOUNT_TYPE_LABELS[t]}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group" style={{ maxWidth: '220px' }}>
-                    <label>{discountType === 'fixed' ? 'Korting (€)' : 'Korting (%)'}</label>
-                    <input
-                      type="number"
-                      min="0"
-                      max={discountType === 'percentage' ? 100 : pricing?.subtotalBeforeDiscount}
-                      step={discountType === 'percentage' ? 0.5 : 1}
-                      value={discountValue}
-                      onChange={(e) => {
-                        const raw = parseFloat(e.target.value) || 0
-                        // A fixed discount above the pre-discount total is never meaningful
-                        // (the backend already caps the actual deduction there — see
-                        // calculatePricing — but letting the rep type/see a nonsensical
-                        // number here first makes PricingSummary show two disagreeing
-                        // figures for the same discount).
-                        setDiscountValue(
-                          discountType === 'percentage'
-                            ? Math.min(100, Math.max(0, raw))
-                            : Math.max(0, pricing?.subtotalBeforeDiscount !== undefined ? Math.min(raw, pricing.subtotalBeforeDiscount) : raw)
-                        )
-                      }}
-                    />
-                  </div>
-                </div>
+                <DiscountInputs
+                  idPrefix="builder-discount"
+                  type={discountType}
+                  value={discountValue}
+                  onTypeChange={setDiscountType}
+                  onValueChange={setDiscountValue}
+                  maxFixed={pricing?.subtotalBeforeDiscount}
+                />
               </div>
 
               {pricing && (

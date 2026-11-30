@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api } from '../utils/api'
 import {
-  QUOTE_STATUSES, STATUS_LABELS, DISCOUNT_TYPES, DISCOUNT_TYPE_LABELS,
+  QUOTE_STATUSES, STATUS_LABELS,
   SINGLE_SELECT_CATEGORIES,
 } from '../utils/constants'
 import { accessoriesForVehicle, standardPaintFor } from '../utils/accessoryScope'
@@ -12,6 +12,7 @@ import TradeInForm from './TradeInForm'
 import MissingCustomerInfoModal from './MissingCustomerInfoModal'
 import AccessoriesSelector from './AccessoriesSelector'
 import PricingSummary from './PricingSummary'
+import DiscountInputs from './DiscountInputs'
 
 function QuoteEditor({ quoteId, onClose, onSaved }) {
   const { user } = useAuth()
@@ -248,41 +249,15 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
                 />
               )}
 
-              <div className="form-row" style={{ marginTop: '20px' }}>
-                <div className="form-group">
-                  <label htmlFor="editor-discount-type">Type korting</label>
-                  <select
-                    id="editor-discount-type"
-                    value={discountType}
-                    onChange={(e) => { setDiscountType(e.target.value); setDiscountValue(0) }}
-                  >
-                    {DISCOUNT_TYPES.map((t) => (
-                      <option key={t} value={t}>{DISCOUNT_TYPE_LABELS[t]}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="editor-discount">{discountType === 'fixed' ? 'Korting (€)' : 'Korting (%)'}</label>
-                  <input
-                    id="editor-discount"
-                    type="number"
-                    min="0"
-                    max={discountType === 'percentage' ? 100 : pricing?.subtotalBeforeDiscount}
-                    step={discountType === 'percentage' ? 0.5 : 1}
-                    value={discountValue}
-                    onChange={(e) => {
-                      const raw = parseFloat(e.target.value) || 0
-                      // Same reasoning as QuoteBuilder.jsx: a fixed discount above the
-                      // pre-discount total is never meaningful, and letting it through here
-                      // is what makes PricingSummary show two disagreeing numbers.
-                      setDiscountValue(
-                        discountType === 'percentage'
-                          ? Math.min(100, Math.max(0, raw))
-                          : Math.max(0, pricing?.subtotalBeforeDiscount !== undefined ? Math.min(raw, pricing.subtotalBeforeDiscount) : raw)
-                      )
-                    }}
-                  />
-                </div>
+              <div style={{ marginTop: '20px' }}>
+                <DiscountInputs
+                  idPrefix="editor-discount"
+                  type={discountType}
+                  value={discountValue}
+                  onTypeChange={setDiscountType}
+                  onValueChange={setDiscountValue}
+                  maxFixed={pricing?.subtotalBeforeDiscount}
+                />
               </div>
 
               <div className="form-row" style={{ marginTop: '16px' }}>

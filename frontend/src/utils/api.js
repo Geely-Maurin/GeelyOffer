@@ -284,6 +284,19 @@ const VAT_RATE = 0.21
 export function exclVat(inclVatPrice) {
   return inclVatPrice / (1 + VAT_RATE)
 }
+export function inclVat(exclVatPrice) {
+  return exclVatPrice * (1 + VAT_RATE)
+}
+
+// Rounds a euro amount to whole cents, half away from zero — same rule as the backend's
+// roundCents (backend/src/utils/pricing.js), so a figure shown here matches the offer.
+export function roundCents(amount) {
+  if (!Number.isFinite(amount)) return 0
+  const sign = amount < 0 ? -1 : 1
+  const abs = String(Math.abs(amount))
+  if (abs.includes('e')) return sign * Math.round(Math.abs(amount) * 100) / 100 || 0
+  return sign * Number(Math.round(Number(`${abs}e2`)) + 'e-2') || 0
+}
 
 export function formatDate(dateString) {
   return new Intl.DateTimeFormat('nl-BE', {

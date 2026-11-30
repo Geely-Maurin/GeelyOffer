@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculatePricing, validatePricingInputs, getDiscountTier } from './pricing.js';
+import { calculatePricing, validatePricingInputs, getDiscountTier, roundCents } from './pricing.js';
 
 describe('calculatePricing', () => {
   test('no accessories, no discount: excl/incl VAT are correctly derived from the VAT-inclusive base price', () => {
@@ -127,5 +127,37 @@ describe('getDiscountTier', () => {
   test('10+ units: 15%', () => {
     assert.equal(getDiscountTier(10), 15);
     assert.equal(getDiscountTier(100), 15);
+  });
+});
+
+describe('cent-exact totals and excl./incl. BTW discount entry', () => {
+  test('the printed ladder always adds up to the cent', () => {
+    for (let i = 0; i < 5000; i++) {
+      const base = Math.round(Math.random() * 6000000) / 100;
+      const acc = Math.round(Math.random() * 500000) / 100;
+      const nonDisc = Math.round(Math.random() * acc * 100) / 100;
+      const pct = Math.round(Math.random() * 200) / 10;
+      const fixed = Math.round(Math.random() * 1000000) / 100;
+      for (const [type, value] of [['percentage', pct], ['fixed', fixed]]) {
+        const p = calculatePricing(base, acc, type, value, nonDisc);
+        assert.equal(roundCents(p.subtotalBeforeDiscount - p.discountAmount), p.total);
+        assert.equal(roundCents(p.subtotal + p.vat), p.total);
+      }
+    }
+  });
+
+  test('a discount typed excl. BTW round-trips back to the same excl. figure', () => {
+    // Mirrors frontend DiscountInputs: incl = round(excl * 1.21), shown excl = round(incl / 1.21)
+    for (let cents = 0; cents <= 2000000; cents += 7) {
+      const excl = cents / 100;
+      const incl = roundCents(excl * 1.21);
+      assert.equal(roundCents(incl / 1.21), excl, `excl ${excl}`);
+    }
+  });
+
+  test('roundCents handles float artefacts', () => {
+    assert.equal(roundCents(1.005), 1.01);
+    assert.equal(roundCents(1210.0121), 1210.01);
+    assert.equal(roundCents(-0.001), 0);
   });
 });
