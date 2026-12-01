@@ -78,6 +78,11 @@ const MODEL_LINES = {
     drivetrain: 'Hybride rechargeable – 1.5i 4 cyl. – Automatique – batterie LFP',
     trims: { PRO: '18,4 kWh - 193 kW - 262 ch', 'PRO+': '29,8 kWh - 193 kW - 262 ch', 'MAX+': '29,8 kWh - 193 kW - 262 ch' },
   },
+  'Monjaro EM-i': {
+    title: 'GEELY MONJARO EM-I',
+    drivetrain: 'Hybride rechargeable – 1.5T 4 cyl. – Automatique – batterie LFP',
+    trims: { PRO: '18,4 kWh - 201 kW - 273 ch - FWD', MAX: '18,4 kWh - 201 kW - 273 ch - FWD', 'PRO+': '29,8 kWh - 246 kW - 334 ch - e-AWD', ULTRA: '29,8 kWh - 246 kW - 334 ch - e-AWD' },
+  },
 };
 
 // ---------------------------------------------------------------- pages 3–6

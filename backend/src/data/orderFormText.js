@@ -92,6 +92,13 @@ export const MODEL_LINES = {
     drivetrain: 'Plug-In Hybrid – 1.5i 4 Cyl – Automaat – LFP batterij',
     trims: { PRO: '18,4 kWh - 193 kW - 262 pk', 'PRO+': '29,8 kWh - 193 kW - 262 pk', 'MAX+': '29,8 kWh - 193 kW - 262 pk' },
   },
+  // No paper template for the Monjaro yet — written in the Starray's format from its price
+  // list. PRO / MAX are front-wheel drive, PRO+ / ULTRA e-AWD.
+  'Monjaro EM-i': {
+    title: 'GEELY MONJARO EM-I',
+    drivetrain: 'Plug-In Hybrid – 1.5T 4 Cyl – Automaat – LFP batterij',
+    trims: { PRO: '18,4 kWh - 201 kW - 273 pk - FWD', MAX: '18,4 kWh - 201 kW - 273 pk - FWD', 'PRO+': '29,8 kWh - 246 kW - 334 pk - e-AWD', ULTRA: '29,8 kWh - 246 kW - 334 pk - e-AWD' },
+  },
 };
 
 // The upholstery every trim gets when no optional one is picked (same names as the
@@ -100,6 +107,7 @@ export const STANDARD_UPHOLSTERY = {
   'Geely E2': 'Bekleding: Horizon Grey TEP-leder',
   'Geely E5': 'Bekleding: Dark Blue TEP-leder',
   'Starray EM-i': 'Bekleding: Sapphire Blue',
+  'Monjaro EM-i': 'Bekleding: Onyx Black',
 };
 
 // ---------------------------------------------------------------- pages 3–6

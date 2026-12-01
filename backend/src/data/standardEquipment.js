@@ -2,7 +2,8 @@
 // E5 / Starray EM-i: PRO and PRO+ share the same standard equipment; MAX+ adds items on top
 // of PRO+. Geely E2: its trims don't nest like that (e.g. PRO/MAX have 4 speakers and steel
 // wheels, ULTRA replaces both), so each E2 item that isn't on every trim names its trims —
-// see onlyOn() and getStandardEquipment() below.
+// see onlyOn() and getStandardEquipment() below. The Monjaro EM-i (PRO / MAX / PRO+ /
+// ULTRA) works the same way.
 
 // An equipment item available on only some trims. Plain strings are on every trim.
 const onlyOn = (trims, item) => ({ item, trims });
@@ -341,6 +342,122 @@ export const STANDARD_EQUIPMENT = {
       },
     ],
   },
+
+  // From "Monjaro EM-i Prijslijst 2026 | België", pages 11–12 ("Uitrusting"). Like the E2
+  // its trims don't nest: MAX and ULTRA share the comfort/multimedia extras, PRO+ and ULTRA
+  // share the bigger battery, e-AWD and 20" wheels, so partial items name their trims. Two
+  // brochure typos are corrected: "Continous Damping Control (CCD)" (CDC per the spec page)
+  // and "6,6 kWh AC-lader" (a 6,6 kW charger).
+  'Monjaro EM-i': {
+    base: [
+      {
+        category: 'Comfort',
+        items: [
+          'Dual-zone automatische climate control',
+          'Ventilatieopening achter',
+          'Ventilatie op afstand (afhankelijk van gebruik app)',
+          'Elektrisch te openen panoramadak met zonnescherm',
+          'Akoestische voorruit en zijruiten voor',
+          'Elektrische achterklep met positiegeheugen',
+          'Elektrisch verstelbare, verwarmde en inklapbare buitenspiegels',
+          'Verwarming / ontdooiing voor- en achterruit',
+          'Ruitenwissers voor & achter (incl. regensensor en verwarmde sproeiers)',
+          onlyOn(['MAX', 'ULTRA'], 'Privacyglas'),
+          onlyOn(['MAX', 'ULTRA'], 'Frameloze binnenspiegel met automatische dimming'),
+          onlyOn(['MAX', 'ULTRA'], 'Verwarmde achterstoelen (buitenste zitplaatsen)'),
+          onlyOn(['MAX', 'ULTRA'], 'Massagefunctie voorstoelen met 8 massagepunten'),
+          onlyOn(['ULTRA'], 'Continuous Damping Control (CDC) ophanging'),
+        ],
+      },
+      {
+        category: 'Rijhulpsystemen (ADAS)',
+        items: [
+          'Elektronische parkeerrem, cruise control, autohold',
+          'Adaptieve cruise control met file-assistent (ACC / ICC + HWA)',
+          'Automatische noodrem met noodmanoeuvre-assistentie (AEB + EMA)',
+          'Rijstrookassistent met noodcorrectie (LKA / ELKA)',
+          'Rijstrook- en dodehoekwaarschuwing met rijstrookwisselassistent (LDW + BSD + LCA)',
+          'Waarschuwing kruisend verkeer (voor/achter), achteruitrijden en portier-open-waarschuwing (FCTA + RCTA + RCW + DOW)',
+          'Verkeersbordherkenning met intelligente snelheidsassistentie (TSR + ISA)',
+          '360°-camera met transparant chassis view',
+          'Parkeersensoren voor en achter',
+        ],
+      },
+      {
+        category: 'Veiligheid',
+        items: [
+          'Elektronische rem- en stabiliteitssystemen (ESC, ABS, EBD, BAS, G-TCS, ARP)',
+          'Geavanceerde bestuurders- en interieurmonitoring (DMS + OMS + ODS + vitale-functiedetectie)',
+          'Passieve veiligheid: 7 airbags, gordelspanners/-herinnering en ISOFIX (buitenste plaatsen achter & passagiersstoel)',
+          'Noodoproep- en registratiesystemen (eCall + EDR)',
+          'Waarschuwing exterieur en beveiliging (AVAS + TPMS + alarmsysteem)',
+          'Elektrische stuurbekrachtiging (DP-EPS) met hulp bij hellingen (HAC/HDC)',
+        ],
+      },
+      {
+        category: 'Technologie & multimedia',
+        items: [
+          'Keyless entry',
+          'FLYME AUTO-infotainmentsysteem (incl. 15,4" middenscherm, 12,3" instrumentenpaneel, online navigatie, Apple CarPlay/Android Auto, DAB+, Bluetooth, OTA-updates en 4-zone voice control)',
+          '12V-aansluitingen voor en achter',
+          '15W draadloos opladen',
+          onlyOn(['MAX', 'ULTRA'], '256-kleuren ambiance sfeerverlichting'),
+          onlyOn(['MAX', 'ULTRA'], '25,6" W-HUD (head-up display op voorruit)'),
+          onlyOn(['PRO', 'PRO+'], 'FLYME Sound 8-luidsprekersysteem'),
+          onlyOn(['MAX', 'ULTRA'], 'FLYME Sound 16-luidsprekersysteem incl. 2 hoofdsteunspeakers'),
+        ],
+      },
+      {
+        category: 'Exterieur',
+        items: [
+          'LED-koplampen met automatisch grootlicht (incl. Follow Me Home)',
+          'Auto High Beam (AHB)',
+          'LED-dagrijlichten',
+          'Puddle Light',
+          'LED-achterlichten en remlichten',
+          'Dakrails',
+          'Verzonken antenne',
+          onlyOn(['PRO', 'MAX'], '19" lichtmetalen velgen met Goodyear banden'),
+          onlyOn(['PRO+', 'ULTRA'], '20" lichtmetalen velgen met Goodyear banden'),
+          onlyOn(['ULTRA'], 'Metalen instaplijst'),
+        ],
+      },
+      {
+        category: 'Elektrisch rijden',
+        items: [
+          onlyOn(['PRO', 'MAX'], '18,4 kWh LFP-batterij (82 km EV-bereik) incl. 38 kW DC-snelladen'),
+          onlyOn(['PRO+', 'ULTRA'], '29,8 kWh LFP-batterij (116 km EV-bereik) incl. 78 kW DC-snelladen'),
+          '6,6 kW AC-lader',
+          'Regeneratief remmen instelbaar in multimedia',
+          'V2L met een vermogen van 3300 W',
+          onlyOn(['PRO+', 'ULTRA'], 'e-AWD: intelligente elektrische vierwielaandrijving'),
+        ],
+      },
+      {
+        category: 'Interieur',
+        items: [
+          'Kunstlederen dashboard en deurpanelen',
+          'Geperforeerde kunstlederen stoelen',
+          'Microvezel (kunstleder) stuurwiel, verwarmd, 4-weg handmatig verstelbaar',
+          'Zonnekleppen met make-up spiegels',
+          'One-touch ramen, alle ramen op afstand bedienbaar',
+          'LED-leeslampen',
+          'LED-verlichting kofferbak en dashboardkastje',
+          '8-voudig elektrisch bedienbare bestuurdersstoel met kantelfunctie',
+          '4-voudig elektrisch bedienbare passagiersstoel',
+          'Verwarmde voorstoelen',
+          'Geventileerde voorstoelen',
+          'Stoelgeheugen voor',
+          'Neerklapbare achterbank, handmatige rugleuningverstelling achter',
+          'Middenhoofdsteun en armleuning achter',
+          'Haakjes en rolhoes kofferbak',
+          'Brillenhouder',
+          onlyOn(['MAX', 'ULTRA'], 'Bestuurdersstoel met 4-voudige elektrische lendensteun'),
+          onlyOn(['MAX', 'ULTRA'], 'Passagiersstoel bedienbaar vanaf achterbank'),
+        ],
+      },
+    ],
+  },
 };
 
 // Returns [{ category, items }] for the given vehicle name + submodel (PRO / PRO+ / MAX+,
@@ -398,6 +515,7 @@ const CATEGORY_FR = {
   'Elektrisch rijden': 'Conduite électrique',
   'Technologie en multimedia': 'Technologie et multimédia',
   'Exterieur': 'Extérieur',
+  'Rijhulpsystemen (ADAS)': "Systèmes d'aide à la conduite (ADAS)",
 };
 
 const ITEM_FR = {
@@ -560,4 +678,72 @@ const ITEM_FR = {
   '35 kWh batterij, WLTP-bereik 252 km, laden met 6,6 kW AC / 60 kW DC': 'Batterie 35 kWh, autonomie WLTP 252 km, recharge 6,6 kW AC / 60 kW DC',
   '47 kWh batterij, WLTP-bereik 345 km, laden met 6,6 kW AC / 80 kW DC': 'Batterie 47 kWh, autonomie WLTP 345 km, recharge 6,6 kW AC / 80 kW DC',
   'V2L – 3,3 kW stroomvoorziening voor elektrische apparaten': 'V2L – alimentation 3,3 kW pour appareils électriques',
+  // Monjaro EM-i (items shared with the models above are translated there)
+  'Dual-zone automatische climate control': 'Climatisation automatique bizone',
+  'Ventilatieopening achter': "Aérateurs à l'arrière",
+  'Ventilatie op afstand (afhankelijk van gebruik app)': "Ventilation à distance (via l'application)",
+  'Elektrisch te openen panoramadak met zonnescherm': 'Toit panoramique ouvrant électrique avec pare-soleil',
+  'Akoestische voorruit en zijruiten voor': 'Pare-brise et vitres latérales avant acoustiques',
+  'Elektrische achterklep met positiegeheugen': 'Hayon électrique avec mémoire de position',
+  'Elektrisch verstelbare, verwarmde en inklapbare buitenspiegels': 'Rétroviseurs extérieurs électriques, chauffants et rabattables',
+  'Verwarming / ontdooiing voor- en achterruit': 'Chauffage / dégivrage du pare-brise et de la lunette arrière',
+  'Ruitenwissers voor & achter (incl. regensensor en verwarmde sproeiers)': 'Essuie-glaces avant et arrière (capteur de pluie et gicleurs chauffants inclus)',
+  'Privacyglas': 'Vitres surteintées',
+  'Frameloze binnenspiegel met automatische dimming': 'Rétroviseur intérieur sans cadre à assombrissement automatique',
+  'Verwarmde achterstoelen (buitenste zitplaatsen)': 'Sièges arrière chauffants (places extérieures)',
+  'Massagefunctie voorstoelen met 8 massagepunten': 'Fonction massage des sièges avant à 8 points',
+  'Continuous Damping Control (CDC) ophanging': 'Suspension à amortissement piloté (CDC)',
+  'Elektronische parkeerrem, cruise control, autohold': 'Frein de stationnement électronique, régulateur de vitesse, autohold',
+  'Adaptieve cruise control met file-assistent (ACC / ICC + HWA)': 'Régulateur de vitesse adaptatif avec assistant embouteillages (ACC / ICC + HWA)',
+  'Automatische noodrem met noodmanoeuvre-assistentie (AEB + EMA)': "Freinage d'urgence automatique avec assistant de manœuvre d'évitement (AEB + EMA)",
+  'Rijstrookassistent met noodcorrectie (LKA / ELKA)': "Assistant de maintien de voie avec correction d'urgence (LKA / ELKA)",
+  'Waarschuwing kruisend verkeer (voor/achter), achteruitrijden en portier-open-waarschuwing (FCTA + RCTA + RCW + DOW)': "Alerte de trafic transversal (avant/arrière), de collision arrière et d'ouverture de portière (FCTA + RCTA + RCW + DOW)",
+  'Verkeersbordherkenning met intelligente snelheidsassistentie (TSR + ISA)': 'Reconnaissance des panneaux avec assistant intelligent de vitesse (TSR + ISA)',
+  '360°-camera met transparant chassis view': 'Caméra 360° avec vue châssis transparent',
+  'Parkeersensoren voor en achter': 'Capteurs de stationnement avant et arrière',
+  'Elektronische rem- en stabiliteitssystemen (ESC, ABS, EBD, BAS, G-TCS, ARP)': 'Systèmes électroniques de freinage et de stabilité (ESC, ABS, EBD, BAS, G-TCS, ARP)',
+  'Geavanceerde bestuurders- en interieurmonitoring (DMS + OMS + ODS + vitale-functiedetectie)': "Surveillance avancée du conducteur et de l'habitacle (DMS + OMS + ODS + détection des signes vitaux)",
+  'Passieve veiligheid: 7 airbags, gordelspanners/-herinnering en ISOFIX (buitenste plaatsen achter & passagiersstoel)': 'Sécurité passive : 7 airbags, prétensionneurs/rappel de ceinture et ISOFIX (places arrière extérieures et siège passager)',
+  'Noodoproep- en registratiesystemen (eCall + EDR)': "Appel d'urgence et enregistreur d'événements (eCall + EDR)",
+  'Waarschuwing exterieur en beveiliging (AVAS + TPMS + alarmsysteem)': "Alerte extérieure et sécurité (AVAS + TPMS + système d'alarme)",
+  'Elektrische stuurbekrachtiging (DP-EPS) met hulp bij hellingen (HAC/HDC)': 'Direction assistée électrique (DP-EPS) avec aide en pente (HAC/HDC)',
+  'Keyless entry': 'Accès sans clé',
+  'FLYME AUTO-infotainmentsysteem (incl. 15,4" middenscherm, 12,3" instrumentenpaneel, online navigatie, Apple CarPlay/Android Auto, DAB+, Bluetooth, OTA-updates en 4-zone voice control)': 'Infodivertissement FLYME AUTO (écran central 15,4", combiné d\'instruments 12,3", navigation en ligne, Apple CarPlay/Android Auto, DAB+, Bluetooth, mises à jour OTA et commande vocale 4 zones)',
+  '12V-aansluitingen voor en achter': 'Prises 12V avant et arrière',
+  '15W draadloos opladen': 'Recharge sans fil 15W',
+  '256-kleuren ambiance sfeerverlichting': "Éclairage d'ambiance 256 couleurs",
+  '25,6" W-HUD (head-up display op voorruit)': 'Affichage tête haute W-HUD 25,6" (sur le pare-brise)',
+  'FLYME Sound 8-luidsprekersysteem': 'Système audio FLYME Sound 8 haut-parleurs',
+  'FLYME Sound 16-luidsprekersysteem incl. 2 hoofdsteunspeakers': 'Système audio FLYME Sound 16 haut-parleurs dont 2 dans les appuie-têtes',
+  'LED-koplampen met automatisch grootlicht (incl. Follow Me Home)': 'Phares LED avec feux de route automatiques (fonction Follow Me Home incluse)',
+  'Auto High Beam (AHB)': 'Feux de route automatiques (AHB)',
+  'LED-dagrijlichten': 'Feux de jour LED',
+  'Puddle Light': 'Éclairage de sol (puddle light)',
+  'LED-achterlichten en remlichten': 'Feux arrière et feux stop LED',
+  'Dakrails': 'Rails de toit',
+  'Verzonken antenne': 'Antenne intégrée',
+  '19" lichtmetalen velgen met Goodyear banden': 'Jantes en alliage 19" avec pneus Goodyear',
+  '20" lichtmetalen velgen met Goodyear banden': 'Jantes en alliage 20" avec pneus Goodyear',
+  'Metalen instaplijst': 'Seuils de porte en métal',
+  '18,4 kWh LFP-batterij (82 km EV-bereik) incl. 38 kW DC-snelladen': 'Batterie LFP 18,4 kWh (82 km d\'autonomie électrique) avec recharge rapide DC 38 kW',
+  '29,8 kWh LFP-batterij (116 km EV-bereik) incl. 78 kW DC-snelladen': 'Batterie LFP 29,8 kWh (116 km d\'autonomie électrique) avec recharge rapide DC 78 kW',
+  'Regeneratief remmen instelbaar in multimedia': "Freinage régénératif réglable via l'écran multimédia",
+  'V2L met een vermogen van 3300 W': 'V2L avec une puissance de 3300 W',
+  'e-AWD: intelligente elektrische vierwielaandrijving': 'e-AWD : transmission intégrale électrique intelligente',
+  'Kunstlederen dashboard en deurpanelen': 'Tableau de bord et panneaux de porte en similicuir',
+  'Microvezel (kunstleder) stuurwiel, verwarmd, 4-weg handmatig verstelbaar': 'Volant en microfibre (similicuir), chauffant, réglable manuellement sur 4 axes',
+  'Zonnekleppen met make-up spiegels': 'Pare-soleil avec miroirs de courtoisie',
+  'One-touch ramen, alle ramen op afstand bedienbaar': 'Vitres à impulsion, toutes commandables à distance',
+  'LED-leeslampen': 'Liseuses LED',
+  'LED-verlichting kofferbak en dashboardkastje': 'Éclairage LED du coffre et de la boîte à gants',
+  '8-voudig elektrisch bedienbare bestuurdersstoel met kantelfunctie': 'Siège conducteur électrique à 8 réglages avec fonction inclinaison',
+  '4-voudig elektrisch bedienbare passagiersstoel': 'Siège passager électrique à 4 réglages',
+  'Geventileerde voorstoelen': 'Sièges avant ventilés',
+  'Stoelgeheugen voor': 'Mémoire des sièges avant',
+  'Neerklapbare achterbank, handmatige rugleuningverstelling achter': 'Banquette arrière rabattable, dossiers arrière réglables manuellement',
+  'Middenhoofdsteun en armleuning achter': 'Appui-tête central et accoudoir arrière',
+  'Haakjes en rolhoes kofferbak': 'Crochets et cache-bagages enroulable',
+  'Brillenhouder': 'Porte-lunettes',
+  'Bestuurdersstoel met 4-voudige elektrische lendensteun': 'Siège conducteur avec soutien lombaire électrique à 4 réglages',
+  'Passagiersstoel bedienbaar vanaf achterbank': 'Siège passager réglable depuis la banquette arrière',
 };

@@ -99,3 +99,25 @@ export const GEELY_E2_ACCESSORIES = [
   { id: 'e2-paint-star-silver', name: 'Metallic: Star Silver', price: 650, category: 'exterior', vehicleModels: ['Geely E2'], vehicleTrims: [], colorHex: '#B9C0C8' },
   { id: 'e2-upholstery-skyline-white', name: 'Bekleding: Skyline White TEP-leder', price: 500, category: 'interior', vehicleModels: [], vehicleTrims: ['geely-e2-ultra'] },
 ];
+
+// Geely Monjaro EM-i options, from the official "Monjaro EM-i Prijslijst 2026 | België"
+// (prices valid 01.11.2026, pages 4 and 6). Inserted per id on every boot by
+// seedGeelyE2AccessoriesIfMissing() in database/init.js, same as the E2 rows above.
+//
+// Paint: Cloud White is the free standard colour (€0) on every trim, shown instead of the
+// shared "Standaardkleur: Wit" (see MODEL_STANDARD_PAINT_IDS in routes/quotes.js). The
+// other four are metallic at €650 incl. BTW (€537,19 excl.), available on every trim.
+// colorHex is a representative swatch taken from the brochure photos.
+//
+// Upholstery: Onyx Black is standard on every trim (no row, same as the other models);
+// Sand Beige (€500) is ULTRA-only, so it is scoped by trim id rather than by model.
+//
+// Wheels are not an option: PRO / MAX ride on 19", PRO+ / ULTRA on 20", both standard.
+export const MONJARO_EMI_ACCESSORIES = [
+  { id: 'monjaro-paint-cloud-white', name: 'Standaardkleur: Cloud White', price: 0, category: 'exterior', vehicleModels: ['Monjaro EM-i'], vehicleTrims: [], colorHex: '#F2F2F0' },
+  { id: 'monjaro-paint-night-black', name: 'Metallic: Night Black', price: 650, category: 'exterior', vehicleModels: ['Monjaro EM-i'], vehicleTrims: [], colorHex: '#141416' },
+  { id: 'monjaro-paint-lunar-grey', name: 'Metallic: Lunar Grey', price: 650, category: 'exterior', vehicleModels: ['Monjaro EM-i'], vehicleTrims: [], colorHex: '#6B6E73' },
+  { id: 'monjaro-paint-sunlight-gold', name: 'Metallic: Sunlight Gold', price: 650, category: 'exterior', vehicleModels: ['Monjaro EM-i'], vehicleTrims: [], colorHex: '#C9C2B2' },
+  { id: 'monjaro-paint-sky-blue', name: 'Metallic: Sky Blue', price: 650, category: 'exterior', vehicleModels: ['Monjaro EM-i'], vehicleTrims: [], colorHex: '#7488A3' },
+  { id: 'monjaro-upholstery-sand-beige', name: 'Bekleding: Sand Beige', price: 500, category: 'interior', vehicleModels: [], vehicleTrims: ['monjaro-emi-ultra'] },
+];

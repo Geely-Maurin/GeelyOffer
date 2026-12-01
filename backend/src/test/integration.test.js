@@ -115,12 +115,17 @@ describe('server integration', () => {
 
     const vehiclesRes = await fetch(`${BASE_URL}/api/vehicles`, { headers: { Cookie: cookie } });
     const vehicles = await vehiclesRes.json();
-    // 3x E5, 3x Starray EM-i, 3x Geely E2 (seedGeelyE2IfMissing in database/init.js). The
-    // old "coming soon" E2 placeholder row must be gone.
-    assert.equal(vehicles.length, 9);
+    // 3x E5, 3x Starray EM-i, 3x Geely E2 (seedGeelyE2IfMissing in database/init.js), 4x
+    // Monjaro EM-i (seedMonjaroEmiIfMissing). The old "coming soon" E2 placeholder row must
+    // be gone.
+    assert.equal(vehicles.length, 13);
     assert.deepEqual(
       vehicles.filter((v) => v.name === 'Geely E2').map((v) => [v.model, v.basePrice]).sort(),
       [['MAX', 23990], ['PRO', 21490], ['ULTRA', 26990]]
+    );
+    assert.deepEqual(
+      vehicles.filter((v) => v.name === 'Monjaro EM-i').map((v) => [v.model, v.basePrice]).sort(),
+      [['MAX', 42490], ['PRO+', 44490], ['PRO', 40490], ['ULTRA', 46490]]
     );
     assert.ok(!vehicles.some((v) => v.id === 'geely-e2'), 'the E2 placeholder should have been retired');
 
@@ -131,8 +136,53 @@ describe('server integration', () => {
     // (Moss Green) + 1 Starray Alpine White + 1 E2 Moon White + 1 mandatory delivery pack (one row)
     // + 1 towing hook + 2 charging cables + 1 free standard white paint color (all models)
     // + 8 Club Serenity maintenance plans (4 for E2/E5, 4 for the Starray EM-i)
+    // + 6 from MONJARO_EMI_ACCESSORIES (Cloud White + 4 metallics + Sand Beige)
     // — the non-STANDARD_ACCESSORIES rows are seeded on every boot, see database/init.js.
-    assert.equal(accessories.length, 34);
+    assert.equal(accessories.length, 40);
+  });
+
+  test('the Monjaro EM-i gets the shared options, its free Cloud White and ULTRA-only Sand Beige', async () => {
+    const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const cookie = extractCookie(loginRes);
+
+    const accessories = await (await fetch(`${BASE_URL}/api/accessories`, { headers: { Cookie: cookie } })).json();
+    for (const id of ['delivery-pack', 'towing-hook', 'laadkabel-3fasig-6m', 'laadkabel-3fasig-8m']) {
+      const row = accessories.find((a) => a.id === id);
+      assert.ok(row && row.vehicleModels.includes('Monjaro EM-i'), `${id} should apply to the Monjaro EM-i`);
+    }
+
+    const post = (vehicleId, vehicleModel, accessoryIds) => fetch(`${BASE_URL}/api/quotes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customerName: 'Monjaro Test',
+        selectedVehicleId: vehicleId,
+        configuration: { vehicleName: 'Monjaro EM-i', vehicleModel },
+        accessories: accessoryIds.map((id) => ({ id })),
+      }),
+    });
+
+    const plainRes = await post('monjaro-emi-pro', 'PRO', []);
+    assert.equal(plainRes.status, 201);
+    const plain = await plainRes.json();
+    assert.deepEqual(plain.items.filter((i) => i.category === 'exterior').map((i) => i.name), ['Standaardkleur: Cloud White']);
+    assert.equal(plain.totalPrice, 40490);
+
+    const ultraRes = await post('monjaro-emi-ultra', 'ULTRA', ['monjaro-paint-sky-blue', 'monjaro-upholstery-sand-beige']);
+    assert.equal(ultraRes.status, 201);
+    const ultra = await ultraRes.json();
+    assert.equal(ultra.totalPrice, 46490 + 650 + 500);
+
+    const proBeigeRes = await post('monjaro-emi-pro', 'PRO', ['monjaro-upholstery-sand-beige']);
+    assert.equal(proBeigeRes.status, 400, 'Sand Beige is ULTRA-only');
+
+    for (const q of [plain, ultra]) {
+      await fetch(`${BASE_URL}/api/quotes/${q.id}`, { method: 'DELETE', headers: { Cookie: cookie } });
+    }
   });
 
   test('a Club Serenity maintenance plan is billed at full price, scoped per model, and only one fits a quote', async () => {

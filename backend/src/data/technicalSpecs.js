@@ -1,6 +1,11 @@
 // Transcribed from the official Geely price lists (juli 2026): "BE - Prijslijst Geely E5 -
 // NL.pdf" and "BE - Prijslijst Starray EM-i - NL.pdf". Values that differ by trim (PRO /
 // PRO+ / MAX+) are looked up per model; everything else is shared across the range.
+
+// The Monjaro EM-i spec table has two columns: PRO / MAX (front-wheel drive, 18,4 kWh) and
+// PRO+ / ULTRA (e-AWD, 29,8 kWh). Picks the value for this trim's column.
+const monjaroSpec = (model, proMax, proPlusUltra) => (model === 'PRO+' || model === 'ULTRA' ? proPlusUltra : proMax);
+
 export const TECHNICAL_SPECS = {
   'Geely E5': {
     drivetrain: (model) => [
@@ -143,6 +148,59 @@ export const TECHNICAL_SPECS = {
       { label: 'Frunk (voorin)', value: '70 liter' },
     ],
   },
+
+  // From "Monjaro EM-i Prijslijst 2026 | België" (pages 13–14 "Technische specificaties").
+  // Only the CDC suspension (ULTRA only) differs within a column — see monjaroSpec above.
+  'Monjaro EM-i': {
+    drivetrain: (model) => [
+      { label: 'Systeemvermogen', value: monjaroSpec(model, '273 pk · 201 kW / 544 Nm', '334 pk · 246 kW / 667 Nm') },
+      { label: 'Systeem', value: 'GEELY EM-i Super Hybrid' },
+      { label: 'Verbrandingsmotor', value: '1.5T 4 cilinders · 102 kW / 230 Nm' },
+      { label: 'Elektromotor', value: monjaroSpec(model, '120 kW / 343 Nm', '200 kW / 493 Nm') },
+      { label: 'Transmissie', value: 'DHT Automatic' },
+      { label: 'Batterijtype', value: 'LFP' },
+      { label: 'Batterijcapaciteit', value: monjaroSpec(model, '18,4 kWh', '29,8 kWh') },
+      { label: 'Brandstoftank', value: '60 L' },
+      { label: 'Brandstofsoort', value: 'Euro 95 (E10)' },
+      { label: 'Emissienorm', value: 'Euro 6e-bis' },
+    ],
+    chassis: (model) => [
+      { label: 'Carrosserie', value: 'SUV · 5 zitplaatsen' },
+      { label: 'Aandrijving', value: monjaroSpec(model, 'Voorwielaandrijving', 'e-AWD') },
+      { label: 'Vering voor', value: 'McPherson' },
+      { label: 'Vering achter', value: model === 'ULTRA' ? 'Multilink · CDC' : 'Multilink' },
+      { label: 'Remmen', value: monjaroSpec(model, 'Voor geventileerd / achter massief', 'Voor en achter geventileerd') },
+      { label: 'Draaicirkel', value: '11,8 m' },
+      { label: 'Banden', value: monjaroSpec(model, '235/50 R19', '245/45 R20') },
+      { label: 'Rijmodi', value: monjaroSpec(model, 'Pure · Hybrid · Power · Snow', 'Pure · Hybrid · Power · Snow · Off-road · Sand') },
+    ],
+    performance: (model) => [
+      { label: 'Topsnelheid', value: monjaroSpec(model, '200 km/u', '190 km/u') },
+      { label: '0–100 km/u', value: monjaroSpec(model, '7,7 s', '5,8 s') },
+      { label: 'Brandstofverbruik', value: monjaroSpec(model, '2,6 L/100 km', '2,4 L/100 km') },
+      { label: 'CO₂-uitstoot', value: monjaroSpec(model, '59 g/km', '54 g/km') },
+    ],
+    weight: (model) => [
+      { label: 'Leeggewicht', value: monjaroSpec(model, '1.875 kg', '2.055 kg') },
+      { label: 'Rijklaar gewicht', value: monjaroSpec(model, '1.975 kg', '2.155 kg') },
+      { label: 'Aanhanger (ge-/ongeremd)', value: '1.500 / 750 kg' },
+      { label: 'Max. kogeldruk', value: monjaroSpec(model, '75 kg', '150 kg') },
+    ],
+    charging: (model) => [
+      { label: 'Elektrisch bereik (gecombineerd)', value: monjaroSpec(model, '82 km', '116 km') },
+      { label: 'Totale actieradius', value: monjaroSpec(model, '922 km', '906 km') },
+      { label: 'AC-laden 20–100%', value: monjaroSpec(model, '3 u', '4,2 u') },
+      { label: 'Max. AC-vermogen', value: '6,6 kW' },
+      { label: 'DC-snelladen 30–80%', value: monjaroSpec(model, '20 min · max. 38 kW', '15 min · max. 78 kW') },
+    ],
+    dimensions: (model) => [
+      { label: 'Lengte × breedte × hoogte', value: '4.800 × 1.895 × 1.700 mm' },
+      { label: 'Wielbasis', value: '2.845 mm' },
+      { label: 'Overhang voor / achter', value: '900 / 1.055 mm' },
+      { label: 'Kofferbak (rechtop / plat)', value: '633 / 2.183 liter' },
+      { label: 'Bodemvrijheid', value: monjaroSpec(model, '184 mm', '189 mm') },
+    ],
+  },
 };
 
 // Returns { drivetrain, chassis, performance, weight, charging, dimensions }, each an array
@@ -219,6 +277,8 @@ const SPEC_LABEL_FR = {
   'Kofferbak (rechtop / plat)': 'Coffre (relevé / rabattu)',
   'Brandstofverbruik': 'Consommation de carburant',
   'Frunk (voorin)': 'Coffre avant (frunk)',
+  'AC-laden 20–100%': 'Charge AC 20–100 %',
+  'Bodemvrijheid': 'Garde au sol',
 };
 
 function translateSpecLabel(label) {
@@ -237,6 +297,7 @@ const SPEC_VALUE_EXACT_FR = {
   'SUV · 5 zitplaatsen': 'SUV · 5 places',
   'Achterwielaandrijving': 'Propulsion',
   'Hatchback · 5 zitplaatsen': 'Hatchback · 5 places',
+  'Voor en achter geventileerd': "Ventilés à l'avant et à l'arrière",
 };
 
 function translateSpecValue(value) {

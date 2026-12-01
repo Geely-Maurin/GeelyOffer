@@ -20,6 +20,7 @@ const VEHICLE_IMAGES = {
   'Geely E5': path.join(__dirname, '../assets/vehicles/geely-e5.jpg'),
   'Starray EM-i': path.join(__dirname, '../assets/vehicles/starray-emi.jpg'),
   'Geely E2': path.join(__dirname, '../assets/vehicles/geely-e2.jpg'),
+  'Monjaro EM-i': path.join(__dirname, '../assets/vehicles/monjaro-emi.jpg'),
 };
 
 // Real photos per exterior color (same sources and mapping as
@@ -44,6 +45,11 @@ const VEHICLE_COLOR_IMAGES = {
   'Metallic: Comet Grey': path.join(__dirname, '../assets/vehicles/colors/e2-comet-grey-side.jpg'),
   'Metallic: Star Silver': path.join(__dirname, '../assets/vehicles/colors/e2-star-silver-side.jpg'),
   'Standaardkleur: Moon White': path.join(__dirname, '../assets/vehicles/colors/e2-moon-white-side.jpg'),
+  'Standaardkleur: Cloud White': path.join(__dirname, '../assets/vehicles/colors/monjaro-cloud-white-side.jpg'),
+  'Metallic: Night Black': path.join(__dirname, '../assets/vehicles/colors/monjaro-night-black-side.jpg'),
+  'Metallic: Lunar Grey': path.join(__dirname, '../assets/vehicles/colors/monjaro-lunar-grey-side.jpg'),
+  'Metallic: Sunlight Gold': path.join(__dirname, '../assets/vehicles/colors/monjaro-sunlight-gold-side.jpg'),
+  'Metallic: Sky Blue': path.join(__dirname, '../assets/vehicles/colors/monjaro-sky-blue-side.jpg'),
 };
 
 // Photo for the free "Standaardkleur: Wit" colour, per model — it's one shared row for
@@ -53,14 +59,17 @@ const STANDARD_PAINT_NAME = 'Standaardkleur: Wit';
 const VEHICLE_STANDARD_COLOR_IMAGES = {
   'Geely E5': path.join(__dirname, '../assets/vehicles/colors/e5-snowy-white-front.jpg'),
   'Geely E2': path.join(__dirname, '../assets/vehicles/colors/e2-moon-white-side.jpg'),
+  'Monjaro EM-i': path.join(__dirname, '../assets/vehicles/colors/monjaro-cloud-white-side.jpg'),
 };
 
 // Interior photo of each model's standard upholstery (E5: Dark Blue TEP-leder, Starray
-// EM-i: Sapphire Blue, E2: Horizon Grey) — used when the quote has no optional upholstery.
+// EM-i: Sapphire Blue, E2: Horizon Grey, Monjaro EM-i: Onyx Black) — used when the quote
+// has no optional upholstery.
 const VEHICLE_INTERIOR_IMAGES = {
   'Geely E5': path.join(__dirname, '../assets/vehicles/interior/e5-interior-dark-blue.jpg'),
   'Starray EM-i': path.join(__dirname, '../assets/vehicles/interior/starray-interior-sapphire-blue.jpg'),
   'Geely E2': path.join(__dirname, '../assets/vehicles/interior/e2-interior-horizon-grey.jpg'),
+  'Monjaro EM-i': path.join(__dirname, '../assets/vehicles/interior/monjaro-interior-onyx-black.jpg'),
 };
 
 // Interior photos for the optional upholsteries (MAX+-only on the E5/Starray, ULTRA-only
@@ -70,6 +79,7 @@ const VEHICLE_UPHOLSTERY_IMAGES = {
   'Bekleding: Ivory White TEP-leder': path.join(__dirname, '../assets/vehicles/interior/e5-interior-ivory-white.jpg'),
   'Bekleding: Amber Brown TEP-leder': path.join(__dirname, '../assets/vehicles/interior/starray-interior-amber-brown.jpg'),
   'Bekleding: Skyline White TEP-leder': path.join(__dirname, '../assets/vehicles/interior/e2-interior-skyline-white.jpg'),
+  'Bekleding: Sand Beige': path.join(__dirname, '../assets/vehicles/interior/monjaro-interior-sand-beige.jpg'),
 };
 
 // The legal entity actually issuing the quote (a Geely dealer) — distinct from "Geely",

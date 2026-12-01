@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
-import { STANDARD_ACCESSORIES, GEELY_E2_ACCESSORIES, GEELY_E5_LATER_ACCESSORIES, CLUB_SERENITY_PLANS } from '../data/accessoriesSeed.js';
+import { STANDARD_ACCESSORIES, GEELY_E2_ACCESSORIES, GEELY_E5_LATER_ACCESSORIES, MONJARO_EMI_ACCESSORIES, CLUB_SERENITY_PLANS } from '../data/accessoriesSeed.js';
 import { calculatePricing } from '../utils/pricing.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -51,35 +51,38 @@ function addColumnIfMissing(database, table, column, definition) {
 }
 
 // Every model the mandatory Delivery Pack is charged on.
-const DELIVERY_PACK_MODELS = ['Geely E5', 'Starray EM-i', 'Geely E2'];
+const DELIVERY_PACK_MODELS = ['Geely E5', 'Starray EM-i', 'Geely E2', 'Monjaro EM-i'];
 
 // Accessories (besides the Delivery Pack) that the business wants on the E2 as well as the
 // E5 / Starray. The E2 cannot tow (0 kg trailer weight), so the towing hook is not here.
 const E2_SHARED_ACCESSORY_IDS = ['delivery-pack', 'laadkabel-3fasig-6m', 'laadkabel-3fasig-8m'];
 
-// Adds 'Geely E2' to the model scope of the shared accessories above on a database that
-// was seeded before the E2 existed. Called only at the moment the E2 trims are first
-// inserted (see seedGeelyE2IfMissing), so it runs once per database — an admin who later
-// removes the E2 from one of these in Beheer → Opties is not overridden on the next boot.
-// Leaves a row alone if it is universal (empty scope already covers every model) or
-// already lists the E2.
-function addGeelyE2ToSharedAccessories(database) {
-  const placeholders = E2_SHARED_ACCESSORY_IDS.map(() => '?').join(', ');
-  database.all(`SELECT id, vehicleModels, vehicleTrims FROM accessories WHERE id IN (${placeholders})`, E2_SHARED_ACCESSORY_IDS, (err, rows) => {
+// Same for the Monjaro EM-i, which can tow (1500 kg braked), so it gets the towing hook too.
+const MONJARO_SHARED_ACCESSORY_IDS = ['delivery-pack', 'towing-hook', 'laadkabel-3fasig-6m', 'laadkabel-3fasig-8m'];
+
+// Adds a newly seeded model to the model scope of the given shared accessories on a
+// database that was seeded before that model existed. Called only at the moment the
+// model's trims are first inserted (see seedGeelyE2IfMissing / seedMonjaroEmiIfMissing), so
+// it runs once per database — an admin who later removes the model from one of these in
+// Beheer → Opties is not overridden on the next boot. Leaves a row alone if it is universal
+// (empty scope already covers every model) or already lists the model.
+function addModelToSharedAccessories(database, modelName, accessoryIds) {
+  const placeholders = accessoryIds.map(() => '?').join(', ');
+  database.all(`SELECT id, vehicleModels, vehicleTrims FROM accessories WHERE id IN (${placeholders})`, accessoryIds, (err, rows) => {
     if (err) {
-      console.error('Error reading accessories to extend to the Geely E2:', err.message);
+      console.error(`Error reading accessories to extend to the ${modelName}:`, err.message);
       return;
     }
     rows.forEach((row) => {
       const models = JSON.parse(row.vehicleModels || '[]');
       const trims = JSON.parse(row.vehicleTrims || '[]');
-      if ((models.length === 0 && trims.length === 0) || models.includes('Geely E2')) return;
-      database.run('UPDATE accessories SET vehicleModels = ? WHERE id = ?', [JSON.stringify([...models, 'Geely E2']), row.id], (updateErr) => {
+      if ((models.length === 0 && trims.length === 0) || models.includes(modelName)) return;
+      database.run('UPDATE accessories SET vehicleModels = ? WHERE id = ?', [JSON.stringify([...models, modelName]), row.id], (updateErr) => {
         if (updateErr) {
-          console.error(`Failed to extend ${row.id} to the Geely E2:`, updateErr.message);
+          console.error(`Failed to extend ${row.id} to the ${modelName}:`, updateErr.message);
           return;
         }
-        console.log(`✓ ${row.id} now also applies to the Geely E2`);
+        console.log(`✓ ${row.id} now also applies to the ${modelName}`);
       });
     });
   });
@@ -87,24 +90,25 @@ function addGeelyE2ToSharedAccessories(database) {
 
 // The live site already had E2 trims entered by hand in Beheer → Voertuigen (random ids)
 // before the seeded ones below arrived, so every E2 trim showed twice in "Kies je
-// uitvoering". Deactivates any other active 'Geely E2' row with the same trim name as a
-// seeded trim, keeping the seeded row — only that one carries the ULTRA-only Skyline White
+// uitvoering". Deactivates any other active row of the same model with the same trim name
+// as a seeded trim, keeping the seeded row — only that one carries the trim-only upholstery
 // scoping (vehicleTrims) and the ids the rest of the code refers to. Deactivated, not
 // deleted: quotes and stock that point at a hand-added row keep resolving. Runs on every
 // boot, but only while the seeded trim itself is active — an admin who deliberately
-// switches the seeded row off to keep their own is left alone.
-function retireHandAddedGeelyE2Duplicates(database, trim) {
+// switches the seeded row off to keep their own is left alone. Used for the Monjaro EM-i
+// as well, in case its trims were also entered by hand before this seed arrived.
+function retireHandAddedDuplicates(database, modelName, trim) {
   database.run(
     `UPDATE vehicles SET active = 0
-     WHERE name = 'Geely E2' AND id <> ? AND LOWER(TRIM(model)) = LOWER(?) AND active = 1
+     WHERE name = ? AND id <> ? AND LOWER(TRIM(model)) = LOWER(?) AND active = 1
        AND EXISTS (SELECT 1 FROM vehicles WHERE id = ? AND active = 1)`,
-    [trim.id, trim.model, trim.id],
+    [modelName, trim.id, trim.model, trim.id],
     function onRetired(err) {
       if (err) {
-        console.error(`Failed to retire duplicate Geely E2 ${trim.model} rows:`, err.message);
+        console.error(`Failed to retire duplicate ${modelName} ${trim.model} rows:`, err.message);
         return;
       }
-      if (this.changes > 0) console.log(`✓ Deactivated ${this.changes} duplicate Geely E2 ${trim.model} row(s)`);
+      if (this.changes > 0) console.log(`✓ Deactivated ${this.changes} duplicate ${modelName} ${trim.model} row(s)`);
     }
   );
 }
@@ -157,7 +161,7 @@ function seedGeelyE2IfMissing(database) {
         return;
       }
       if (row) {
-        retireHandAddedGeelyE2Duplicates(database, trim);
+        retireHandAddedDuplicates(database, 'Geely E2', trim);
         return;
       }
 
@@ -171,8 +175,8 @@ function seedGeelyE2IfMissing(database) {
             return;
           }
           console.log(`✓ Added Geely E2 ${trim.model}`);
-          if (trim.id === 'geely-e2-pro') addGeelyE2ToSharedAccessories(database);
-          retireHandAddedGeelyE2Duplicates(database, trim);
+          if (trim.id === 'geely-e2-pro') addModelToSharedAccessories(database, 'Geely E2', E2_SHARED_ACCESSORY_IDS);
+          retireHandAddedDuplicates(database, 'Geely E2', trim);
         }
       );
     });
@@ -195,6 +199,82 @@ function seedGeelyE2IfMissing(database) {
       }
     }
   );
+}
+
+// Geely Monjaro EM-i trims, transcribed from the official "Monjaro EM-i Prijslijst 2026 |
+// België" (prices valid 01.11.2026, page 3 "Versieprijzen"; specs from pages 13–14).
+// power is the combined system output in pk and torque the combined system torque in Nm.
+// PRO / MAX: front-wheel drive, 18,4 kWh; PRO+ / ULTRA: e-AWD, 29,8 kWh.
+const MONJARO_EMI_TRIMS = [
+  {
+    id: 'monjaro-emi-pro',
+    model: 'PRO',
+    basePrice: 40490,
+    power: 273,
+    torque: 544,
+    consumption: 2.6,
+    specifications: { category: 'SUV Plug-in Hybrid', battery: '18.4 kWh LFP', evRange: '82 km', totalRange: '922 km', wheels: '19 inch', charger: '6.6 kW AC / 38 kW DC' },
+  },
+  {
+    id: 'monjaro-emi-max',
+    model: 'MAX',
+    basePrice: 42490,
+    power: 273,
+    torque: 544,
+    consumption: 2.6,
+    specifications: { category: 'SUV Plug-in Hybrid', battery: '18.4 kWh LFP', evRange: '82 km', totalRange: '922 km', wheels: '19 inch', charger: '6.6 kW AC / 38 kW DC' },
+  },
+  {
+    id: 'monjaro-emi-pro-plus',
+    model: 'PRO+',
+    basePrice: 44490,
+    power: 334,
+    torque: 667,
+    consumption: 2.4,
+    specifications: { category: 'SUV Plug-in Hybrid', battery: '29.8 kWh LFP', evRange: '116 km', totalRange: '906 km', wheels: '20 inch', charger: '6.6 kW AC / 78 kW DC' },
+  },
+  {
+    id: 'monjaro-emi-ultra',
+    model: 'ULTRA',
+    basePrice: 46490,
+    power: 334,
+    torque: 667,
+    consumption: 2.4,
+    specifications: { category: 'SUV Plug-in Hybrid', battery: '29.8 kWh LFP', evRange: '116 km', totalRange: '906 km', wheels: '20 inch', charger: '6.6 kW AC / 78 kW DC' },
+  },
+];
+
+// Runs on every boot (same reasoning as seedGeelyE2IfMissing) so the Monjaro EM-i reaches
+// databases seeded before it existed. Insert-only per trim id, so prices an admin later
+// edits in Beheer → Voertuigen are never overwritten.
+function seedMonjaroEmiIfMissing(database) {
+  MONJARO_EMI_TRIMS.forEach((trim) => {
+    database.get('SELECT id FROM vehicles WHERE id = ?', [trim.id], (err, row) => {
+      if (err) {
+        console.error(`Error checking for ${trim.id} seed row:`, err.message);
+        return;
+      }
+      if (row) {
+        retireHandAddedDuplicates(database, 'Monjaro EM-i', trim);
+        return;
+      }
+
+      database.run(
+        `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon)
+         VALUES (?, 'Monjaro EM-i', ?, ?, 'Plug-in Hybrid', 'Automatisch', ?, ?, ?, ?, '🔌', 0)`,
+        [trim.id, trim.model, trim.basePrice, trim.power, trim.torque, trim.consumption, JSON.stringify(trim.specifications)],
+        (insertErr) => {
+          if (insertErr) {
+            console.error(`Failed to seed ${trim.id}:`, insertErr.message);
+            return;
+          }
+          console.log(`✓ Added Monjaro EM-i ${trim.model}`);
+          if (trim.id === 'monjaro-emi-pro') addModelToSharedAccessories(database, 'Monjaro EM-i', MONJARO_SHARED_ACCESSORY_IDS);
+          retireHandAddedDuplicates(database, 'Monjaro EM-i', trim);
+        }
+      );
+    });
+  });
 }
 
 // Runs on every boot (same reasoning as seedGeelyE2IfMissing) so this mandatory fee
@@ -267,7 +347,7 @@ function seedTowingHookIfMissing(database) {
     database.run(
       `INSERT INTO accessories (id, name, price, category, vehicleModels, active, mandatory, discountable)
        VALUES (?, ?, ?, ?, ?, 1, 0, 0)`,
-      ['towing-hook', 'Trekhaak', TOWING_HOOK_PRICE_INCL_VAT, 'techniek', JSON.stringify(['Geely E5', 'Starray EM-i'])],
+      ['towing-hook', 'Trekhaak', TOWING_HOOK_PRICE_INCL_VAT, 'techniek', JSON.stringify(['Geely E5', 'Starray EM-i', 'Monjaro EM-i'])],
       (insertErr) => {
         if (insertErr) {
           console.error('Failed to seed towing-hook:', insertErr.message);
@@ -300,7 +380,7 @@ function seedChargingCablesIfMissing(database) {
       database.run(
         `INSERT INTO accessories (id, name, price, category, vehicleModels, active, mandatory, discountable)
          VALUES (?, ?, ?, ?, ?, 1, 0, 0)`,
-        [id, name, priceInclVat, 'techniek', JSON.stringify(['Geely E5', 'Starray EM-i', 'Geely E2'])],
+        [id, name, priceInclVat, 'techniek', JSON.stringify(['Geely E5', 'Starray EM-i', 'Geely E2', 'Monjaro EM-i'])],
         (insertErr) => {
           if (insertErr) {
             console.error(`Failed to seed ${id}:`, insertErr.message);
@@ -346,13 +426,14 @@ function seedStandardPaintColorIfMissing(database) {
   });
 }
 
-// Runs on every boot (same reasoning as seedGeelyE2IfMissing) so the E2's paint and
-// upholstery options reach databases seeded before the E2 existed. Insert-only per id, so
+// Runs on every boot (same reasoning as seedGeelyE2IfMissing) so the paint and upholstery
+// options of the E2, the Monjaro EM-i and the later E5 colours reach databases seeded
+// before those existed. Insert-only per id, so
 // an option an admin has since edited (price, name, scope) is never overwritten — though,
 // like every other *IfMissing seeder here, a row an admin deletes comes back on next boot
 // (deactivate it in Beheer → Opties instead).
 function seedGeelyE2AccessoriesIfMissing(database) {
-  [...GEELY_E2_ACCESSORIES, ...GEELY_E5_LATER_ACCESSORIES].forEach((acc) => {
+  [...GEELY_E2_ACCESSORIES, ...GEELY_E5_LATER_ACCESSORIES, ...MONJARO_EMI_ACCESSORIES].forEach((acc) => {
     database.get('SELECT id FROM accessories WHERE id = ?', [acc.id], (err, row) => {
       if (err) {
         console.error(`Error checking for ${acc.id} seed row:`, err.message);
@@ -1116,6 +1197,7 @@ export function initializeDatabase() {
     });
 
     seedGeelyE2IfMissing(database);
+    seedMonjaroEmiIfMissing(database);
     seedBranchesIfEmpty(database);
     backfillBranchContactIfMissing(database);
     seedAccessoriesIfEmpty(database);

@@ -5,7 +5,7 @@ Internal quotation tool for the Unicars Geely dealership. Salespeople build a ve
 ## Features
 
 - 🔐 **Accounts & roles** — every colleague logs in; admins manage the catalog and users, salespeople build and manage quotes
-- 🚗 **Vehicle catalog** — Geely E5 and Starray EM-i, editable pricing/specs from the admin panel
+- 🚗 **Vehicle catalog** — Geely E2, E5, Starray EM-i and Monjaro EM-i, editable pricing/specs from the admin panel
 - 📋 **Quote builder** — step-by-step wizard: model → uitvoering → opties → klantgegevens
 - ✏️ **Quote editing** — revisit an existing quote to change options, discount, customer info, or status
 - 🔁 **Duplicate & status workflow** — copy a quote for a new customer; track draft/sent/accepted/declined

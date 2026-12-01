@@ -1,6 +1,7 @@
 import e5Default from '../assets/vehicles/geely-e5.jpg'
 import starrayDefault from '../assets/vehicles/starray-emi.jpg'
 import geelyE2 from '../assets/vehicles/geely-e2.jpg'
+import monjaroDefault from '../assets/vehicles/monjaro-emi.jpg'
 
 import e5FrostGreyFront from '../assets/vehicles/colors/e5-frost-grey-front.jpg'
 import e5CarbonBlackFront from '../assets/vehicles/colors/e5-carbon-black-front.jpg'
@@ -24,12 +25,20 @@ import e2NovaPinkSide from '../assets/vehicles/colors/e2-nova-pink-side.jpg'
 import e2CometGreySide from '../assets/vehicles/colors/e2-comet-grey-side.jpg'
 import e2StarSilverSide from '../assets/vehicles/colors/e2-star-silver-side.jpg'
 
+import monjaroCloudWhiteSide from '../assets/vehicles/colors/monjaro-cloud-white-side.jpg'
+import monjaroNightBlackSide from '../assets/vehicles/colors/monjaro-night-black-side.jpg'
+import monjaroLunarGreySide from '../assets/vehicles/colors/monjaro-lunar-grey-side.jpg'
+import monjaroSunlightGoldSide from '../assets/vehicles/colors/monjaro-sunlight-gold-side.jpg'
+import monjaroSkyBlueSide from '../assets/vehicles/colors/monjaro-sky-blue-side.jpg'
+
 import e5InteriorDarkBlue from '../assets/vehicles/interior/e5-interior-dark-blue.jpg'
 import e5InteriorIvoryWhite from '../assets/vehicles/interior/e5-interior-ivory-white.jpg'
 import starrayInteriorSapphireBlue from '../assets/vehicles/interior/starray-interior-sapphire-blue.jpg'
 import starrayInteriorAmberBrown from '../assets/vehicles/interior/starray-interior-amber-brown.jpg'
 import e2InteriorHorizonGrey from '../assets/vehicles/interior/e2-interior-horizon-grey.jpg'
 import e2InteriorSkylineWhite from '../assets/vehicles/interior/e2-interior-skyline-white.jpg'
+import monjaroInteriorOnyxBlack from '../assets/vehicles/interior/monjaro-interior-onyx-black.jpg'
+import monjaroInteriorSandBeige from '../assets/vehicles/interior/monjaro-interior-sand-beige.jpg'
 
 // Default (uncolored) photo per model — shown before a paint color is picked, and for a
 // color with no photo of its own.
@@ -37,6 +46,7 @@ export const VEHICLE_IMAGES = {
   'Geely E5': e5Default,
   'Starray EM-i': starrayDefault,
   'Geely E2': geelyE2,
+  'Monjaro EM-i': monjaroDefault,
 }
 
 // Real photos per exterior color, keyed by the exact accessory name used in
@@ -44,7 +54,8 @@ export const VEHICLE_IMAGES = {
 // (geelyauto.be), which only publishes a front photo per color (see VEHICLE_REAR_IMAGES
 // below). E2: side views from Geely's official EX2 360° studio set (geely.com.au, "inspire"
 // spec — black roof, as sold in Belgium); the side angle is the one geelyauto.be uses
-// itself, and the front/rear angles carry an Australian "GEELY EX2" plate. A color with no
+// itself, and the front/rear angles carry an Australian "GEELY EX2" plate. Monjaro EM-i:
+// side views from its 2026 BE-NL price list (page 4), resized to 1800px. A color with no
 // entry here just falls back to the model's default photo above.
 export const VEHICLE_COLOR_FRONT_IMAGES = {
   'Metallic: Frost Grey': e5FrostGreyFront,
@@ -64,6 +75,11 @@ export const VEHICLE_COLOR_FRONT_IMAGES = {
   'Metallic: Comet Grey': e2CometGreySide,
   'Metallic: Star Silver': e2StarSilverSide,
   'Standaardkleur: Moon White': e2MoonWhiteSide,
+  'Standaardkleur: Cloud White': monjaroCloudWhiteSide,
+  'Metallic: Night Black': monjaroNightBlackSide,
+  'Metallic: Lunar Grey': monjaroLunarGreySide,
+  'Metallic: Sunlight Gold': monjaroSunlightGoldSide,
+  'Metallic: Sky Blue': monjaroSkyBlueSide,
 }
 
 // Bare colour name for matching photos: "Metallic: Frost Grey", "Frost grey" and
@@ -86,6 +102,7 @@ export const STANDARD_PAINT_NAME = 'Standaardkleur: Wit'
 export const VEHICLE_STANDARD_COLOR_IMAGES = {
   'Geely E5': e5SnowyWhiteFront,
   'Geely E2': e2MoonWhiteSide,
+  'Monjaro EM-i': monjaroCloudWhiteSide,
 }
 
 // One rear 3/4 photo per model — Geely doesn't publish a rear photo per color (only the
@@ -103,6 +120,7 @@ export const VEHICLE_INTERIOR_IMAGES = {
   'Geely E5': e5InteriorDarkBlue,
   'Starray EM-i': starrayInteriorSapphireBlue,
   'Geely E2': e2InteriorHorizonGrey,
+  'Monjaro EM-i': monjaroInteriorOnyxBlack,
 }
 
 // Interior photos for the optional upholsteries (MAX+-only on the E5/Starray, ULTRA-only
@@ -112,4 +130,5 @@ export const VEHICLE_UPHOLSTERY_IMAGES = {
   'Bekleding: Ivory White TEP-leder': e5InteriorIvoryWhite,
   'Bekleding: Amber Brown TEP-leder': starrayInteriorAmberBrown,
   'Bekleding: Skyline White TEP-leder': e2InteriorSkylineWhite,
+  'Bekleding: Sand Beige': monjaroInteriorSandBeige,
 }

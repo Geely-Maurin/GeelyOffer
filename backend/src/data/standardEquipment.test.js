@@ -60,8 +60,37 @@ describe('getStandardEquipment', () => {
     }
   });
 
+  test('Monjaro EM-i trims each get their own battery, wheels, drive and comfort extras', () => {
+    const items = (model) => getStandardEquipment('Monjaro EM-i', model).flatMap((group) => group.items);
+    const [pro, max, proPlus, ultra] = ['PRO', 'MAX', 'PRO+', 'ULTRA'].map(items);
+
+    for (const trim of [pro, max]) {
+      assert.ok(trim.some((i) => i.startsWith('18,4 kWh')) && !trim.some((i) => i.startsWith('29,8 kWh')));
+      assert.ok(trim.includes('19" lichtmetalen velgen met Goodyear banden') && !trim.includes('20" lichtmetalen velgen met Goodyear banden'));
+      assert.ok(!trim.some((i) => i.startsWith('e-AWD')));
+    }
+    for (const trim of [proPlus, ultra]) {
+      assert.ok(trim.some((i) => i.startsWith('29,8 kWh')) && !trim.some((i) => i.startsWith('18,4 kWh')));
+      assert.ok(trim.includes('20" lichtmetalen velgen met Goodyear banden') && !trim.includes('19" lichtmetalen velgen met Goodyear banden'));
+      assert.ok(trim.some((i) => i.startsWith('e-AWD')));
+    }
+    // MAX and ULTRA carry the comfort / audio extras; PRO and PRO+ don't.
+    for (const trim of [max, ultra]) assert.ok(trim.includes('25,6" W-HUD (head-up display op voorruit)') && !trim.includes('FLYME Sound 8-luidsprekersysteem'));
+    for (const trim of [pro, proPlus]) assert.ok(!trim.includes('25,6" W-HUD (head-up display op voorruit)') && trim.includes('FLYME Sound 8-luidsprekersysteem'));
+    assert.ok(ultra.includes('Continuous Damping Control (CDC) ophanging') && !max.includes('Continuous Damping Control (CDC) ophanging'));
+  });
+
+  test('every Monjaro EM-i item has a French translation', () => {
+    for (const model of ['PRO', 'MAX', 'PRO+', 'ULTRA']) {
+      const nl = getStandardEquipment('Monjaro EM-i', model).flatMap((group) => group.items);
+      const fr = getStandardEquipment('Monjaro EM-i', model, 'fr').flatMap((group) => group.items);
+      const untranslated = nl.filter((item, i) => fr[i] === item);
+      assert.deepEqual(untranslated, [], `untranslated Monjaro ${model} items`);
+    }
+  });
+
   test('every category name is unique within a single result', () => {
-    for (const [name, model] of [['Geely E5', 'MAX+'], ['Starray EM-i', 'MAX+'], ['Geely E2', 'ULTRA']]) {
+    for (const [name, model] of [['Geely E5', 'MAX+'], ['Starray EM-i', 'MAX+'], ['Geely E2', 'ULTRA'], ['Monjaro EM-i', 'ULTRA']]) {
       const categories = getStandardEquipment(name, model).map((g) => g.category);
       assert.equal(new Set(categories).size, categories.length, `${name} ${model} has duplicate category names`);
     }
