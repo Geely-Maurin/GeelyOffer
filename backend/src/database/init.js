@@ -7,6 +7,7 @@ import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
 import { STANDARD_ACCESSORIES, GEELY_E2_ACCESSORIES, GEELY_E5_LATER_ACCESSORIES, MONJARO_EMI_ACCESSORIES, CLUB_SERENITY_PLANS } from '../data/accessoriesSeed.js';
 import { calculatePricing } from '../utils/pricing.js';
+import { defaultDrivetrain } from '../data/drivetrain.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.DATABASE_PATH
@@ -166,9 +167,9 @@ function seedGeelyE2IfMissing(database) {
       }
 
       database.run(
-        `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon)
-         VALUES (?, 'Geely E2', ?, ?, 'Elektrisch', 'Automatisch', ?, 150, ?, ?, '🔋', 0)`,
-        [trim.id, trim.model, trim.basePrice, trim.power, trim.consumption, JSON.stringify(trim.specifications)],
+        `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, drivetrain)
+         VALUES (?, 'Geely E2', ?, ?, 'Elektrisch', 'Automatisch', ?, 150, ?, ?, '🔋', 0, ?)`,
+        [trim.id, trim.model, trim.basePrice, trim.power, trim.consumption, JSON.stringify(trim.specifications), defaultDrivetrain('Geely E2', trim.model)],
         (insertErr) => {
           if (insertErr) {
             console.error(`Failed to seed ${trim.id}:`, insertErr.message);
@@ -260,9 +261,9 @@ function seedMonjaroEmiIfMissing(database) {
       }
 
       database.run(
-        `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon)
-         VALUES (?, 'Monjaro EM-i', ?, ?, 'Plug-in Hybrid', 'Automatisch', ?, ?, ?, ?, '🔌', 0)`,
-        [trim.id, trim.model, trim.basePrice, trim.power, trim.torque, trim.consumption, JSON.stringify(trim.specifications)],
+        `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, drivetrain)
+         VALUES (?, 'Monjaro EM-i', ?, ?, 'Plug-in Hybrid', 'Automatisch', ?, ?, ?, ?, '🔌', 0, ?)`,
+        [trim.id, trim.model, trim.basePrice, trim.power, trim.torque, trim.consumption, JSON.stringify(trim.specifications), defaultDrivetrain('Monjaro EM-i', trim.model)],
         (insertErr) => {
           if (insertErr) {
             console.error(`Failed to seed ${trim.id}:`, insertErr.message);
@@ -654,6 +655,21 @@ function dedupeDoubledQuoteItems(database) {
 // NULL) until someone happens to edit them again. updatedAt is the closest available
 // approximation of when that send actually happened, so it's used as a one-time
 // backfill; already-populated rows (real sends since this feature shipped) are untouched.
+// Trims from before the drivetrain column existed get their drive from the price lists.
+// Only rows without one are touched, so a drive picked in Beheer → Voertuigen stays.
+function backfillVehicleDrivetrainIfMissing(database) {
+  database.all('SELECT id, name, model FROM vehicles WHERE drivetrain IS NULL', (err, rows) => {
+    if (err) {
+      console.error('Error checking vehicle drivetrains:', err.message);
+      return;
+    }
+    rows.forEach((row) => {
+      const drivetrain = defaultDrivetrain(row.name, row.model);
+      if (drivetrain) database.run('UPDATE vehicles SET drivetrain = ? WHERE id = ? AND drivetrain IS NULL', [drivetrain, row.id]);
+    });
+  });
+}
+
 function backfillSentAtIfMissing(database) {
   database.run(`UPDATE quotes SET sentAt = updatedAt WHERE status = 'sent' AND sentAt IS NULL`);
 }
@@ -804,6 +820,9 @@ export function initializeDatabase() {
     // Free-text so a manager can write "Op voorraad", "8-10 weken", or a specific date —
     // whatever's accurate at the time — without the rigidity of a strict date field.
     addColumnIfMissing(database, 'vehicles', 'deliveryEstimate', 'TEXT');
+    // FWD / RWD / AWD, see data/drivetrain.js. Filled in for existing rows by
+    // backfillVehicleDrivetrainIfMissing.
+    addColumnIfMissing(database, 'vehicles', 'drivetrain', 'TEXT');
 
     // Accessories / options table (paint, upholstery, comfort add-ons, ...)
     database.run(`
@@ -1173,8 +1192,8 @@ export function initializeDatabase() {
 
         const insertVehicle = (vehicle) => {
           database.run(
-            `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, drivetrain)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               vehicle.id,
               vehicle.name,
@@ -1186,7 +1205,8 @@ export function initializeDatabase() {
               vehicle.torque,
               vehicle.consumption,
               vehicle.specifications,
-              vehicle.imageUrl
+              vehicle.imageUrl,
+              defaultDrivetrain(vehicle.name, vehicle.model),
             ]
           );
         };
@@ -1198,6 +1218,7 @@ export function initializeDatabase() {
 
     seedGeelyE2IfMissing(database);
     seedMonjaroEmiIfMissing(database);
+    backfillVehicleDrivetrainIfMissing(database);
     seedBranchesIfEmpty(database);
     backfillBranchContactIfMissing(database);
     seedAccessoriesIfEmpty(database);

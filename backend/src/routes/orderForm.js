@@ -340,7 +340,13 @@ function itemLabel(item, lang) {
   return item.quantity > 1 ? `${item.quantity} × ${name}` : name;
 }
 
+// The third line ends with the trim's drive (FWD / RWD / AWD) from Beheer → Voertuigen.
 function modelLines(vehicle, t, lang) {
+  const [title, drivetrain, figures] = modelLinesWithoutDrive(vehicle, t, lang);
+  return [title, drivetrain, [figures, vehicle.drivetrain].filter(Boolean).join(' - ')];
+}
+
+function modelLinesWithoutDrive(vehicle, t, lang) {
   const known = t.modelLines[vehicle.name];
   const trimKey = known && Object.keys(known.trims).find((key) => key.toLowerCase() === String(vehicle.model).trim().toLowerCase());
   if (known && trimKey) return [known.title, known.drivetrain, known.trims[trimKey]];

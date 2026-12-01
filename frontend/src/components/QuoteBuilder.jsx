@@ -477,7 +477,7 @@ function QuoteBuilder({ onQuoteCreated }) {
                   <div className="section-kicker">Offerte</div>
                   <h3 className="section-title">Overzicht</h3>
                   <div style={{ marginBottom: '18px' }}>
-                    <p><strong>Model:</strong> {selectedVariant.name} {selectedVariant.model}</p>
+                    <p><strong>Model:</strong> {selectedVariant.name} {selectedVariant.model}{selectedVariant.drivetrain ? ` · ${selectedVariant.drivetrain}` : ''}</p>
                     {selectedAccessories.length > 0 && (
                       <div style={{ marginTop: '12px' }}>
                         <strong>Geselecteerde opties:</strong>
@@ -540,6 +540,12 @@ function QuoteBuilder({ onQuoteCreated }) {
                   <span>Uitvoering</span>
                   <strong>{selectedVariant.model}</strong>
                 </div>
+                {selectedVariant.drivetrain && (
+                  <div className="summary-row">
+                    <span>Aandrijving</span>
+                    <strong>{selectedVariant.drivetrain}</strong>
+                  </div>
+                )}
                 <div className="summary-row">
                   <span>Basisprijs</span>
                   <strong>{formatPrice(selectedVariant.basePrice)}</strong>

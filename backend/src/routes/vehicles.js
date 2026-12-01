@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { allAsync, getAsync, runAsync } from '../database/init.js';
 import { requireAuth, requireAdmin, isManagerRole, blockPendingPasswordChange } from '../middleware/auth.js';
 import { logAudit } from '../utils/auditLog.js';
+import { DRIVETRAINS, defaultDrivetrain } from '../data/drivetrain.js';
 
 const router = express.Router();
 router.use(requireAuth, blockPendingPasswordChange);
@@ -21,6 +22,12 @@ function validateBasePrice(basePrice, comingSoon) {
     return 'basePrice mag niet negatief zijn';
   }
   return null;
+}
+
+// '' / null clear the drive; anything else must be one of DRIVETRAINS.
+function validateDrivetrain(drivetrain) {
+  if (drivetrain === undefined || drivetrain === null || drivetrain === '') return null;
+  return DRIVETRAINS.includes(drivetrain) ? null : `Aandrijving moet ${DRIVETRAINS.join(', ')} of leeg zijn`;
 }
 
 // Get all active vehicles
@@ -57,10 +64,14 @@ router.get('/:id', async (req, res) => {
 // Add new vehicle (admin)
 router.post('/', requireAdmin, async (req, res) => {
   try {
-    const { name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, deliveryEstimate } = req.body;
+    const { name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, deliveryEstimate, drivetrain } = req.body;
 
     if (!name || !model) {
       return res.status(400).json({ error: 'Missing required fields' });
+    }
+    const drivetrainError = validateDrivetrain(drivetrain);
+    if (drivetrainError) {
+      return res.status(400).json({ error: drivetrainError });
     }
     // A "coming soon" model has no announced price yet — everything else still needs a
     // real, non-negative basePrice before it can appear as buildable. A "coming soon" model
@@ -73,8 +84,8 @@ router.post('/', requireAdmin, async (req, res) => {
 
     const id = uuidv4();
     await runAsync(
-      `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, deliveryEstimate)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, deliveryEstimate, drivetrain)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         name,
@@ -89,6 +100,7 @@ router.post('/', requireAdmin, async (req, res) => {
         imageUrl,
         comingSoon ? 1 : 0,
         deliveryEstimate || null,
+        drivetrain || defaultDrivetrain(name, model),
       ]
     );
 
@@ -107,7 +119,11 @@ router.put('/:id', requireAdmin, async (req, res) => {
       return res.status(404).json({ error: 'Vehicle not found' });
     }
 
-    const { name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, active, comingSoon, deliveryEstimate } = req.body;
+    const { name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, active, comingSoon, deliveryEstimate, drivetrain } = req.body;
+    const drivetrainError = validateDrivetrain(drivetrain);
+    if (drivetrainError) {
+      return res.status(400).json({ error: drivetrainError });
+    }
     const resolvedComingSoon = comingSoon === undefined ? existing.comingSoon : (comingSoon ? 1 : 0);
     // Only re-validated when this request actually touches basePrice or comingSoon — an
     // edit that touches neither (e.g. just renaming the vehicle) must never be blocked by
@@ -124,7 +140,7 @@ router.put('/:id', requireAdmin, async (req, res) => {
     }
 
     await runAsync(
-      `UPDATE vehicles SET name = ?, model = ?, basePrice = ?, fuel = ?, transmission = ?, power = ?, torque = ?, consumption = ?, specifications = ?, imageUrl = ?, active = ?, comingSoon = ?, deliveryEstimate = ?
+      `UPDATE vehicles SET name = ?, model = ?, basePrice = ?, fuel = ?, transmission = ?, power = ?, torque = ?, consumption = ?, specifications = ?, imageUrl = ?, active = ?, comingSoon = ?, deliveryEstimate = ?, drivetrain = ?
        WHERE id = ?`,
       [
         name ?? existing.name,
@@ -140,6 +156,7 @@ router.put('/:id', requireAdmin, async (req, res) => {
         active === undefined ? existing.active : (active ? 1 : 0),
         resolvedComingSoon,
         deliveryEstimate !== undefined ? deliveryEstimate : existing.deliveryEstimate,
+        drivetrain !== undefined ? (drivetrain || null) : existing.drivetrain,
         req.params.id,
       ]
     );

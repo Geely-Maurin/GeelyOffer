@@ -65,12 +65,12 @@ const LABELS = {
 const MODEL_LINES = {
   'Geely E2': {
     title: 'GEELY E2',
-    drivetrain: '100% électrique – batterie LFP - RWD',
+    drivetrain: '100% électrique – batterie LFP',
     trims: { PRO: '35 kWh - 60 kW - 81 ch', MAX: '47 kWh - 85 kW - 115 ch', ULTRA: '47 kWh - 85 kW - 115 ch' },
   },
   'Geely E5': {
     title: 'GEELY E5',
-    drivetrain: '100% électrique – batterie LFP - FWD',
+    drivetrain: '100% électrique – batterie LFP',
     trims: { PRO: '60 kWh - 160 kW - 218 ch', 'PRO+': '68 kWh - 160 kW - 218 ch', 'MAX+': '68 kWh - 160 kW - 218 ch' },
   },
   'Starray EM-i': {
@@ -81,7 +81,7 @@ const MODEL_LINES = {
   'Monjaro EM-i': {
     title: 'GEELY MONJARO EM-I',
     drivetrain: 'Hybride rechargeable – 1.5T 4 cyl. – Automatique – batterie LFP',
-    trims: { PRO: '18,4 kWh - 201 kW - 273 ch - FWD', MAX: '18,4 kWh - 201 kW - 273 ch - FWD', 'PRO+': '29,8 kWh - 246 kW - 334 ch - e-AWD', ULTRA: '29,8 kWh - 246 kW - 334 ch - e-AWD' },
+    trims: { PRO: '18,4 kWh - 201 kW - 273 ch', MAX: '18,4 kWh - 201 kW - 273 ch', 'PRO+': '29,8 kWh - 246 kW - 334 ch', ULTRA: '29,8 kWh - 246 kW - 334 ch' },
   },
 };
 

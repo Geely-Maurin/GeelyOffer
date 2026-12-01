@@ -141,6 +141,35 @@ describe('server integration', () => {
     assert.equal(accessories.length, 40);
   });
 
+  test('every trim carries its drive, and an admin can change it to FWD / RWD / AWD only', async () => {
+    const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const cookie = extractCookie(loginRes);
+
+    const vehicles = await (await fetch(`${BASE_URL}/api/vehicles`, { headers: { Cookie: cookie } })).json();
+    const drives = Object.fromEntries(vehicles.map((v) => [`${v.name} ${v.model}`, v.drivetrain]));
+    assert.deepEqual(drives, {
+      'Geely E5 PRO': 'FWD', 'Geely E5 PRO+': 'FWD', 'Geely E5 MAX+': 'FWD',
+      'Starray EM-i PRO': 'FWD', 'Starray EM-i PRO+': 'FWD', 'Starray EM-i MAX+': 'FWD',
+      'Geely E2 PRO': 'RWD', 'Geely E2 MAX': 'RWD', 'Geely E2 ULTRA': 'RWD',
+      'Monjaro EM-i PRO': 'FWD', 'Monjaro EM-i MAX': 'FWD', 'Monjaro EM-i PRO+': 'AWD', 'Monjaro EM-i ULTRA': 'AWD',
+    });
+
+    const put = (drivetrain) => fetch(`${BASE_URL}/api/vehicles/starray-emi-max-plus`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ drivetrain }),
+    });
+    assert.equal((await put('XWD')).status, 400);
+    const awdRes = await put('AWD');
+    assert.equal(awdRes.status, 200);
+    assert.equal((await awdRes.json()).drivetrain, 'AWD');
+    assert.equal((await (await put('FWD')).json()).drivetrain, 'FWD');
+  });
+
   test('the Monjaro EM-i gets the shared options, its free Cloud White and ULTRA-only Sand Beige', async () => {
     const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',

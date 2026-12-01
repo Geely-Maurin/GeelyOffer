@@ -47,7 +47,12 @@ function buildComparisonRows(variants) {
     candidateRows.push({ label: SPEC_LABELS[key], values: specs.map((s) => s[key] || '—') })
   })
 
-  return candidateRows.filter((row) => new Set(row.values).size > 1)
+  // The drive is always shown, even when every trim has the same one: whether a car is
+  // FWD, RWD or AWD is something the customer asks about either way.
+  const driveRow = variants.some((v) => v.drivetrain)
+    ? [{ label: 'Aandrijving', values: variants.map((v) => v.drivetrain || '—') }]
+    : []
+  return [...driveRow, ...candidateRows.filter((row) => new Set(row.values).size > 1)]
 }
 
 // Same fallback chain as the PDF cover page (backend/src/routes/pdf.js) so the range

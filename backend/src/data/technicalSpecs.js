@@ -1,3 +1,5 @@
+import { DRIVETRAIN_LABELS } from './drivetrain.js';
+
 // Transcribed from the official Geely price lists (juli 2026): "BE - Prijslijst Geely E5 -
 // NL.pdf" and "BE - Prijslijst Starray EM-i - NL.pdf". Values that differ by trim (PRO /
 // PRO+ / MAX+) are looked up per model; everything else is shared across the range.
@@ -205,19 +207,17 @@ export const TECHNICAL_SPECS = {
 
 // Returns { drivetrain, chassis, performance, weight, charging, dimensions }, each an array
 // of {label, value}, or null if this vehicle/model isn't in the price list data above.
+// drivetrain (FWD / RWD / AWD, the trim's vehicles.drivetrain) replaces the price list's
+// "Aandrijving" row when the two disagree, e.g. a later AWD trim added in Beheer.
 // lang='fr' translates each row's label
 // and value for a French quote — see translateSpecLabel/translateSpecValue below.
-export function getTechnicalSpecs(vehicleName, model, lang = 'nl') {
+export function getTechnicalSpecs(vehicleName, model, lang = 'nl', drivetrain = null) {
   const data = TECHNICAL_SPECS[vehicleName];
   if (!data) return null;
-  const sections = {
-    drivetrain: data.drivetrain(model),
-    chassis: data.chassis(model),
-    performance: data.performance(model),
-    weight: data.weight(model),
-    charging: data.charging(model),
-    dimensions: data.dimensions(model),
-  };
+  const sections = Object.fromEntries(
+    ['drivetrain', 'chassis', 'performance', 'weight', 'charging', 'dimensions']
+      .map((key) => [key, withDrivetrain(data[key](model), drivetrain)])
+  );
   if (lang !== 'fr') return sections;
   return Object.fromEntries(
     Object.entries(sections).map(([key, rows]) => [
@@ -225,6 +225,20 @@ export function getTechnicalSpecs(vehicleName, model, lang = 'nl') {
       rows.map((row) => ({ label: translateSpecLabel(row.label), value: translateSpecValue(row.value) })),
     ])
   );
+}
+
+function drivetrainOf(value) {
+  if (/AWD|vierwiel/i.test(value)) return 'AWD';
+  if (/^Achterwiel/i.test(value)) return 'RWD';
+  if (/^Voorwiel/i.test(value)) return 'FWD';
+  return null;
+}
+
+function withDrivetrain(rows, drivetrain) {
+  if (!DRIVETRAIN_LABELS.nl[drivetrain]) return rows;
+  return rows.map((row) => (row.label === 'Aandrijving' && drivetrainOf(row.value) !== drivetrain
+    ? { ...row, value: DRIVETRAIN_LABELS.nl[drivetrain] }
+    : row));
 }
 
 // Labels are a small closed set shared across both vehicles' spec tables — translated by
@@ -296,6 +310,7 @@ const SPEC_VALUE_EXACT_FR = {
   'Voor geventileerd / achter massief': "Ventilés à l'avant / pleins à l'arrière",
   'SUV · 5 zitplaatsen': 'SUV · 5 places',
   'Achterwielaandrijving': 'Propulsion',
+  [DRIVETRAIN_LABELS.nl.AWD]: DRIVETRAIN_LABELS.fr.AWD,
   'Hatchback · 5 zitplaatsen': 'Hatchback · 5 places',
   'Voor en achter geventileerd': "Ventilés à l'avant et à l'arrière",
 };

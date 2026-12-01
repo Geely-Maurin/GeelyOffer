@@ -79,12 +79,12 @@ export const LABELS = {
 export const MODEL_LINES = {
   'Geely E2': {
     title: 'GEELY E2',
-    drivetrain: '100% elektrisch – LFP batterij - RWD',
+    drivetrain: '100% elektrisch – LFP batterij',
     trims: { PRO: '35 kWh - 60 kW - 81 pk', MAX: '47 kWh - 85 kW - 115 pk', ULTRA: '47 kWh - 85 kW - 115 pk' },
   },
   'Geely E5': {
     title: 'GEELY E5',
-    drivetrain: '100% elektrisch – LFP batterij - FWD',
+    drivetrain: '100% elektrisch – LFP batterij',
     trims: { PRO: '60 kWh - 160 kW - 218 pk', 'PRO+': '68 kWh - 160 kW - 218 pk', 'MAX+': '68 kWh - 160 kW - 218 pk' },
   },
   'Starray EM-i': {
@@ -93,11 +93,11 @@ export const MODEL_LINES = {
     trims: { PRO: '18,4 kWh - 193 kW - 262 pk', 'PRO+': '29,8 kWh - 193 kW - 262 pk', 'MAX+': '29,8 kWh - 193 kW - 262 pk' },
   },
   // No paper template for the Monjaro yet — written in the Starray's format from its price
-  // list. PRO / MAX are front-wheel drive, PRO+ / ULTRA e-AWD.
+  // list.
   'Monjaro EM-i': {
     title: 'GEELY MONJARO EM-I',
     drivetrain: 'Plug-In Hybrid – 1.5T 4 Cyl – Automaat – LFP batterij',
-    trims: { PRO: '18,4 kWh - 201 kW - 273 pk - FWD', MAX: '18,4 kWh - 201 kW - 273 pk - FWD', 'PRO+': '29,8 kWh - 246 kW - 334 pk - e-AWD', ULTRA: '29,8 kWh - 246 kW - 334 pk - e-AWD' },
+    trims: { PRO: '18,4 kWh - 201 kW - 273 pk', MAX: '18,4 kWh - 201 kW - 273 pk', 'PRO+': '29,8 kWh - 246 kW - 334 pk', ULTRA: '29,8 kWh - 246 kW - 334 pk' },
   },
 };
 

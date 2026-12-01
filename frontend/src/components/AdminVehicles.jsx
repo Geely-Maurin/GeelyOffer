@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react'
 import { api, formatPrice } from '../utils/api'
+import { compareModelNames, DRIVETRAINS, DRIVETRAIN_LABELS } from '../utils/constants'
 
 const EMPTY_FORM = {
-  name: '', model: '', basePrice: '', fuel: '', transmission: '', power: '', torque: '', consumption: '', active: true, comingSoon: false, deliveryEstimate: '',
+  name: '', model: '', basePrice: '', fuel: '', transmission: '', power: '', torque: '', consumption: '', active: true, comingSoon: false, deliveryEstimate: '', drivetrain: '',
 }
 
 function VehicleFormModal({ vehicle, onClose, onSaved }) {
@@ -13,7 +14,7 @@ function VehicleFormModal({ vehicle, onClose, onSaved }) {
     name: vehicle.name, model: vehicle.model, basePrice: vehicle.basePrice ?? '', fuel: vehicle.fuel,
     transmission: vehicle.transmission, power: vehicle.power ?? '', torque: vehicle.torque ?? '',
     consumption: vehicle.consumption ?? '', active: !!vehicle.active, comingSoon: !!vehicle.comingSoon,
-    deliveryEstimate: vehicle.deliveryEstimate || '',
+    deliveryEstimate: vehicle.deliveryEstimate || '', drivetrain: vehicle.drivetrain || '',
   } : EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -42,6 +43,7 @@ function VehicleFormModal({ vehicle, onClose, onSaved }) {
         active: form.active,
         comingSoon: form.comingSoon,
         deliveryEstimate: form.deliveryEstimate || null,
+        drivetrain: form.drivetrain,
       }
       if (vehicle) {
         await api.updateVehicle(vehicle.id, payload)
@@ -109,6 +111,13 @@ function VehicleFormModal({ vehicle, onClose, onSaved }) {
             </div>
           </div>
           <div className="form-group">
+            <label>Aandrijving</label>
+            <select value={form.drivetrain} onChange={(e) => set('drivetrain', e.target.value)}>
+              <option value="">— Niet ingesteld —</option>
+              {DRIVETRAINS.map((d) => <option key={d} value={d}>{DRIVETRAIN_LABELS[d]}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
             <label>Levertijd</label>
             <input value={form.deliveryEstimate} onChange={(e) => set('deliveryEstimate', e.target.value)} placeholder="Bv. 8-10 weken, of Op voorraad" />
           </div>
@@ -160,7 +169,7 @@ function AdminVehicles() {
 
   const visibleVehicles = showInactive ? vehicles : vehicles.filter((v) => v.active)
   // One section per model, trims cheapest first (same order as "Kies je uitvoering").
-  const modelGroups = [...new Set(visibleVehicles.map((v) => v.name))].map((name) => ({
+  const modelGroups = [...new Set(visibleVehicles.map((v) => v.name))].sort(compareModelNames).map((name) => ({
     name,
     trims: visibleVehicles.filter((v) => v.name === name).sort((a, b) => a.basePrice - b.basePrice),
   }))
@@ -193,10 +202,11 @@ function AdminVehicles() {
             <div className="table-shell">
               <table className="data-table" style={{ tableLayout: 'fixed' }}>
                 <colgroup>
-                  <col style={{ width: '22%' }} />
                   <col style={{ width: '18%' }} />
-                  <col style={{ width: '14%' }} />
-                  <col style={{ width: '18%' }} />
+                  <col style={{ width: '16%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '11%' }} />
+                  <col style={{ width: '16%' }} />
                   <col />
                   <col style={{ width: '120px' }} />
                 </colgroup>
@@ -205,6 +215,7 @@ function AdminVehicles() {
                     <th>Uitvoering</th>
                     <th>Basisprijs</th>
                     <th>Vermogen</th>
+                    <th>Aandrijving</th>
                     <th>Levertijd</th>
                     <th>Status</th>
                     <th>Acties</th>
@@ -216,6 +227,7 @@ function AdminVehicles() {
                       <td style={{ fontWeight: 700 }}>{v.model}</td>
                       <td>{v.comingSoon ? '—' : formatPrice(v.basePrice)}</td>
                       <td>{v.power ? `${v.power} pk` : '—'}</td>
+                      <td>{v.drivetrain || '—'}</td>
                       <td>{v.deliveryEstimate || '—'}</td>
                       <td>
                         {!v.active && <span className="badge draft" style={{ marginRight: '6px' }}>Inactief</span>}

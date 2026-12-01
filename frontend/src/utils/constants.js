@@ -74,3 +74,30 @@ export const QUOTE_LANGUAGE_LABELS = {
   nl: 'Nederlands',
   fr: 'Français',
 }
+
+// Order of the models on "Kies je model" and in Beheer → Voertuigen. A model not listed
+// here (added later in Beheer) comes after these, alphabetically.
+export const MODEL_ORDER = ['Geely E2', 'Geely E5', 'Starray EM-i', 'Monjaro EM-i']
+
+export function compareModelNames(a, b) {
+  const rank = (name) => {
+    const i = MODEL_ORDER.indexOf(name)
+    return i === -1 ? MODEL_ORDER.length : i
+  }
+  return rank(a) - rank(b) || a.localeCompare(b)
+}
+
+// Which wheels a trim drives, stored per trim (vehicles.drivetrain) and picked in Beheer →
+// Voertuigen. Mirrors backend/src/data/drivetrain.js.
+export const DRIVETRAINS = ['FWD', 'RWD', 'AWD']
+
+export const DRIVETRAIN_LABELS = {
+  FWD: 'FWD (voorwielaandrijving)',
+  RWD: 'RWD (achterwielaandrijving)',
+  AWD: 'AWD (vierwielaandrijving)',
+}
+
+// The drives a model comes with, e.g. "FWD" or "FWD / AWD", from its trims.
+export function modelDrivetrains(trims) {
+  return DRIVETRAINS.filter((d) => trims.some((t) => t.drivetrain === d)).join(' / ')
+}

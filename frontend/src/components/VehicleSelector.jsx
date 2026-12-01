@@ -1,8 +1,9 @@
 import React from 'react'
 import { VEHICLE_IMAGES } from '../utils/vehicleImages'
+import { compareModelNames, modelDrivetrains } from '../utils/constants'
 
 function VehicleSelector({ vehicles, selectedModel, onSelect }) {
-  // Get unique models
+  // One card per model, in MODEL_ORDER (the Monjaro last).
   const models = []
   const modelMap = {}
 
@@ -12,11 +13,13 @@ function VehicleSelector({ vehicles, selectedModel, onSelect }) {
       models.push(vehicle)
     }
   })
+  models.sort((a, b) => compareModelNames(a.name, b.name))
 
   return (
     <div className="vehicles-grid">
       {models.map(vehicle => {
         const comingSoon = !!vehicle.comingSoon
+        const drive = modelDrivetrains(vehicles.filter((v) => v.name === vehicle.name))
         return (
           <div
             key={vehicle.name}
@@ -39,6 +42,7 @@ function VehicleSelector({ vehicles, selectedModel, onSelect }) {
               ) : (
                 <div className="vehicle-badges">
                   <span className="vehicle-badge">{vehicle.fuel}</span>
+                  {drive && <span className="vehicle-badge">{drive}</span>}
                   <span className="vehicle-badge">{vehicle.power} pk</span>
                 </div>
               )}

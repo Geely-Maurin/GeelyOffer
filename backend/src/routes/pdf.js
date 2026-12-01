@@ -497,6 +497,7 @@ function renderQuotePdf(doc, { quote, vehicle, items }) {
   const badges = [
     translateFuel(vehicle.fuel, lang),
     translateTransmission(vehicle.transmission, lang),
+    vehicle.drivetrain || null,
     vehicle.power ? `${vehicle.power} ${powerUnit(lang)}` : null,
     rangeValue ? `${T.rangeLabel} ${rangeValue}` : null,
   ].filter(Boolean);
@@ -833,7 +834,7 @@ function renderQuotePdf(doc, { quote, vehicle, items }) {
   }
 
   // ===================== Technische gegevens & afmetingen (own page, two columns) =====================
-  const techSpecs = getTechnicalSpecs(vehicle.name, vehicle.model, lang);
+  const techSpecs = getTechnicalSpecs(vehicle.name, vehicle.model, lang, vehicle.drivetrain);
   if (techSpecs) {
     doc.addPage();
     drawContinuationHeader(doc, T.specsTitle, vehicleLabel, smallLogoWidth);
