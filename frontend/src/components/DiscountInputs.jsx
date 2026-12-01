@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import { DISCOUNT_TYPES, DISCOUNT_TYPE_LABELS } from '../utils/constants'
-import { exclVat, inclVat, roundCents } from '../utils/api'
+import { exclVat, inclVat, roundCents, formatPrice } from '../utils/api'
+
+// The trim's BMS-korting (vehicles.bmsDiscount, excl. BTW) as the incl.-BTW amount the
+// discount fields store, or 0 when the trim has none.
+export function bmsDiscountIncl(vehicle) {
+  const excl = Number(vehicle?.bmsDiscount) || 0
+  return excl > 0 ? roundCents(inclVat(excl)) : 0
+}
 
 // Discount controls shared by QuoteBuilder and QuoteEditor.
 //
@@ -15,7 +22,15 @@ import { exclVat, inclVat, roundCents } from '../utils/api'
 //
 // While a field has focus it shows exactly what the rep is typing (a draft string), so it
 // isn't reformatted under their cursor; on blur it snaps to the stored, rounded value.
-export default function DiscountInputs({ type, value, onTypeChange, onValueChange, maxFixed, idPrefix = 'discount' }) {
+//
+// `vehicle` is the chosen trim: when it has a BMS-korting, a button fills the fixed
+// discount with it in one click. The rep can still type any other amount instead.
+//
+// type 'net' (nettoprijs) uses the same incl./excl. pair, but for the end price: the rep
+// types what the customer pays and the backend works out the discount (no other discount
+// applies on top). `actualTotal` is the total the pricing came back with, to flag a net
+// price that can't be reached (below the non-discountable items, or above the list price).
+export default function DiscountInputs({ type, value, onTypeChange, onValueChange, maxFixed, vehicle, actualTotal, idPrefix = 'discount' }) {
   const [editing, setEditing] = useState(null) // 'incl' | 'excl' | null
   const [draft, setDraft] = useState('')
 
@@ -47,13 +62,35 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
     return amount ? String(roundCents(amount)) : '0'
   }
 
+  const bmsIncl = bmsDiscountIncl(vehicle)
+  const bmsApplied = bmsIncl > 0 && type === 'fixed' && value === clampFixedIncl(bmsIncl)
+  const bmsButton = bmsIncl > 0 && (
+    <div className="bms-discount">
+      <button
+        type="button"
+        className={`btn ${bmsApplied ? 'btn-primary' : 'btn-outline'}`}
+        onClick={() => { setEditing(null); onTypeChange('fixed'); onValueChange(clampFixedIncl(bmsIncl)) }}
+      >
+        {bmsApplied ? '✓ BMS-korting toegepast' : 'BMS-korting toepassen'}
+      </button>
+      <span className="bms-discount-amount">
+        {formatPrice(Number(vehicle.bmsDiscount))} excl. BTW · {formatPrice(bmsIncl)} incl. BTW
+      </span>
+    </div>
+  )
+
   const typeSelect = (
     <div className="form-group" style={{ maxWidth: '220px' }}>
       <label htmlFor={`${idPrefix}-type`}>Type korting</label>
       <select
         id={`${idPrefix}-type`}
         value={type}
-        onChange={(e) => { setEditing(null); onTypeChange(e.target.value); onValueChange(0) }}
+        onChange={(e) => {
+          setEditing(null)
+          onTypeChange(e.target.value)
+          // A net price starts at the price without discount, so the rep only edits it down.
+          onValueChange(e.target.value === 'net' && Number.isFinite(maxFixed) ? roundCents(maxFixed) : 0)
+        }}
       >
         {DISCOUNT_TYPES.map((t) => (
           <option key={t} value={t}>{DISCOUNT_TYPE_LABELS[t]}</option>
@@ -64,6 +101,8 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
 
   if (type === 'percentage') {
     return (
+      <>
+      {bmsButton}
       <div className="form-row">
         {typeSelect}
         <div className="form-group" style={{ maxWidth: '220px' }}>
@@ -79,17 +118,23 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
           />
         </div>
       </div>
+      </>
     )
   }
 
-  // Fixed amount: the type selector gets its own line so the incl. and excl. BTW fields
-  // always sit side by side (the form-row grid has two columns).
+  const what = type === 'net' ? 'Nettoprijs' : 'Korting'
+  // Only once the rep leaves the field, so it doesn't flash while they type.
+  const netUnreachable = type === 'net' && editing === null && value > 0 && Number.isFinite(actualTotal) && roundCents(actualTotal) !== roundCents(value)
+
+  // Fixed amount / net price: the type selector gets its own line so the incl. and excl.
+  // BTW fields always sit side by side (the form-row grid has two columns).
   return (
     <>
+      {bmsButton}
       {typeSelect}
       <div className="form-row">
         <div className="form-group">
-          <label htmlFor={`${idPrefix}-incl`}>Korting incl. BTW (€)</label>
+          <label htmlFor={`${idPrefix}-incl`}>{what} incl. BTW (€)</label>
           <input
             id={`${idPrefix}-incl`}
             type="number"
@@ -102,7 +147,7 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
           />
         </div>
         <div className="form-group">
-          <label htmlFor={`${idPrefix}-excl`}>Korting excl. BTW (€)</label>
+          <label htmlFor={`${idPrefix}-excl`}>{what} excl. BTW (€)</label>
           <input
             id={`${idPrefix}-excl`}
             type="number"
@@ -115,6 +160,13 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
           />
         </div>
       </div>
+      {type === 'net' && (
+        <div className={netUnreachable ? 'error' : 'discount-hint'}>
+          {netUnreachable
+            ? `Deze nettoprijs is niet haalbaar: de eindprijs wordt ${formatPrice(actualTotal)}. Opties die niet kortbaar zijn (zoals het Delivery Pack) tellen altijd volledig mee, en de nettoprijs kan niet boven de prijs zonder korting liggen.`
+            : 'Vul de eindprijs in die de klant betaalt; de korting wordt daaruit berekend.'}
+        </div>
+      )}
     </>
   )
 }

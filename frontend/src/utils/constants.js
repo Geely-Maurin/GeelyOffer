@@ -28,12 +28,18 @@ export const ROLE_LABELS = {
 }
 
 // 'fixed' first: the discount type dropdown lists 'Vast bedrag' before 'Percentage'.
-export const DISCOUNT_TYPES = ['fixed', 'percentage']
+// 'net' (nettoprijs): the rep types the end price and the discount follows from it — see
+// calculatePricing in backend/src/utils/pricing.js.
+export const DISCOUNT_TYPES = ['fixed', 'percentage', 'net']
 
 export const DISCOUNT_TYPE_LABELS = {
   percentage: 'Percentage (%)',
   fixed: 'Vast bedrag (€)',
+  net: 'Nettoprijs (eindprijs)',
 }
+
+// 'fixed' and 'net' hold a euro amount (quote.discountEuro), 'percentage' a percentage.
+export const isEuroDiscount = (type) => type === 'fixed' || type === 'net'
 
 // A car can only have one paint color, and only one interior/upholstery, at a time —
 // categories listed here are rendered as mutually exclusive in AccessoriesSelector

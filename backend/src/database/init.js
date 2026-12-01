@@ -6,8 +6,9 @@ import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
 import { STANDARD_ACCESSORIES, GEELY_E2_ACCESSORIES, GEELY_E5_LATER_ACCESSORIES, MONJARO_EMI_ACCESSORIES, CLUB_SERENITY_PLANS } from '../data/accessoriesSeed.js';
-import { calculatePricing } from '../utils/pricing.js';
+import { calculatePricing, storedDiscountValue } from '../utils/pricing.js';
 import { defaultDrivetrain } from '../data/drivetrain.js';
+import { defaultBmsDiscount } from '../data/bmsDiscount.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.DATABASE_PATH
@@ -167,9 +168,9 @@ function seedGeelyE2IfMissing(database) {
       }
 
       database.run(
-        `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, drivetrain)
-         VALUES (?, 'Geely E2', ?, ?, 'Elektrisch', 'Automatisch', ?, 150, ?, ?, '🔋', 0, ?)`,
-        [trim.id, trim.model, trim.basePrice, trim.power, trim.consumption, JSON.stringify(trim.specifications), defaultDrivetrain('Geely E2', trim.model)],
+        `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, drivetrain, bmsDiscount)
+         VALUES (?, 'Geely E2', ?, ?, 'Elektrisch', 'Automatisch', ?, 150, ?, ?, '🔋', 0, ?, ?)`,
+        [trim.id, trim.model, trim.basePrice, trim.power, trim.consumption, JSON.stringify(trim.specifications), defaultDrivetrain('Geely E2', trim.model), defaultBmsDiscount('Geely E2', trim.model)],
         (insertErr) => {
           if (insertErr) {
             console.error(`Failed to seed ${trim.id}:`, insertErr.message);
@@ -261,9 +262,9 @@ function seedMonjaroEmiIfMissing(database) {
       }
 
       database.run(
-        `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, drivetrain)
-         VALUES (?, 'Monjaro EM-i', ?, ?, 'Plug-in Hybrid', 'Automatisch', ?, ?, ?, ?, '🔌', 0, ?)`,
-        [trim.id, trim.model, trim.basePrice, trim.power, trim.torque, trim.consumption, JSON.stringify(trim.specifications), defaultDrivetrain('Monjaro EM-i', trim.model)],
+        `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, drivetrain, bmsDiscount)
+         VALUES (?, 'Monjaro EM-i', ?, ?, 'Plug-in Hybrid', 'Automatisch', ?, ?, ?, ?, '🔌', 0, ?, ?)`,
+        [trim.id, trim.model, trim.basePrice, trim.power, trim.torque, trim.consumption, JSON.stringify(trim.specifications), defaultDrivetrain('Monjaro EM-i', trim.model), defaultBmsDiscount('Monjaro EM-i', trim.model)],
         (insertErr) => {
           if (insertErr) {
             console.error(`Failed to seed ${trim.id}:`, insertErr.message);
@@ -636,7 +637,7 @@ function dedupeDoubledQuoteItems(database) {
             const accessoriesTotal = keep.reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
             const nonDiscountable = keep.filter((it) => !it.discountable).reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
             const discountType = q.discountType || 'percentage';
-            const discountValue = discountType === 'fixed' ? (q.discountEuro || 0) : (q.discountPercentage || 0);
+            const discountValue = storedDiscountValue(q);
             const pricing = calculatePricing(q.basePrice, accessoriesTotal, discountType, discountValue, nonDiscountable);
             database.run(
               'UPDATE quotes SET accessories = ?, discountAmount = ?, subtotal = ?, vatAmount = ?, totalPrice = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
@@ -666,6 +667,23 @@ function backfillVehicleDrivetrainIfMissing(database) {
     rows.forEach((row) => {
       const drivetrain = defaultDrivetrain(row.name, row.model);
       if (drivetrain) database.run('UPDATE vehicles SET drivetrain = ? WHERE id = ? AND drivetrain IS NULL', [drivetrain, row.id]);
+    });
+  });
+}
+
+// Trims from before the bmsDiscount column existed get the figure from the BMS overview.
+// Only ever runs once per row: afterwards the column holds that figure or whatever was set
+// in Beheer → Voertuigen, and an admin clearing it stores 0 rather than NULL, so a cleared
+// BMS-korting doesn't come back on the next boot.
+function backfillVehicleBmsDiscountIfMissing(database) {
+  database.all('SELECT id, name, model FROM vehicles WHERE bmsDiscount IS NULL', (err, rows) => {
+    if (err) {
+      console.error('Error checking vehicle BMS discounts:', err.message);
+      return;
+    }
+    rows.forEach((row) => {
+      const bmsDiscount = defaultBmsDiscount(row.name, row.model);
+      if (bmsDiscount !== null) database.run('UPDATE vehicles SET bmsDiscount = ? WHERE id = ? AND bmsDiscount IS NULL', [bmsDiscount, row.id]);
     });
   });
 }
@@ -823,6 +841,9 @@ export function initializeDatabase() {
     // FWD / RWD / AWD, see data/drivetrain.js. Filled in for existing rows by
     // backfillVehicleDrivetrainIfMissing.
     addColumnIfMissing(database, 'vehicles', 'drivetrain', 'TEXT');
+    // BMS-korting excl. BTW (data/bmsDiscount.js); NULL = no BMS action for this trim.
+    // Filled in for existing rows by backfillVehicleBmsDiscountIfMissing.
+    addColumnIfMissing(database, 'vehicles', 'bmsDiscount', 'REAL');
 
     // Accessories / options table (paint, upholstery, comfort add-ons, ...)
     database.run(`
@@ -1192,8 +1213,8 @@ export function initializeDatabase() {
 
         const insertVehicle = (vehicle) => {
           database.run(
-            `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, drivetrain)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, drivetrain, bmsDiscount)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               vehicle.id,
               vehicle.name,
@@ -1207,6 +1228,7 @@ export function initializeDatabase() {
               vehicle.specifications,
               vehicle.imageUrl,
               defaultDrivetrain(vehicle.name, vehicle.model),
+              defaultBmsDiscount(vehicle.name, vehicle.model),
             ]
           );
         };
@@ -1219,6 +1241,7 @@ export function initializeDatabase() {
     seedGeelyE2IfMissing(database);
     seedMonjaroEmiIfMissing(database);
     backfillVehicleDrivetrainIfMissing(database);
+    backfillVehicleBmsDiscountIfMissing(database);
     seedBranchesIfEmpty(database);
     backfillBranchContactIfMissing(database);
     seedAccessoriesIfEmpty(database);

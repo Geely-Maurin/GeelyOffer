@@ -170,6 +170,76 @@ describe('server integration', () => {
     assert.equal((await (await put('FWD')).json()).drivetrain, 'FWD');
   });
 
+  test('every trim carries its BMS-korting excl. BTW, which an admin can change or clear', async () => {
+    const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const cookie = extractCookie(loginRes);
+
+    const vehicles = await (await fetch(`${BASE_URL}/api/vehicles`, { headers: { Cookie: cookie } })).json();
+    const bms = Object.fromEntries(vehicles.map((v) => [`${v.name} ${v.model}`, v.bmsDiscount]));
+    assert.deepEqual(bms, {
+      'Geely E2 PRO': 2066.12, 'Geely E2 MAX': 2479.34, 'Geely E2 ULTRA': 2479.34,
+      'Geely E5 PRO': 5371.9, 'Geely E5 PRO+': 5214.88, 'Geely E5 MAX+': 5388.43,
+      'Starray EM-i PRO': 4049.59, 'Starray EM-i PRO+': 4223.14, 'Starray EM-i MAX+': 4396.69,
+      'Monjaro EM-i PRO': 3966.94, 'Monjaro EM-i MAX': 4140.49, 'Monjaro EM-i PRO+': 4314.05, 'Monjaro EM-i ULTRA': 4487.6,
+    });
+
+    const put = (bmsDiscount) => fetch(`${BASE_URL}/api/vehicles/geely-e2-pro`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ bmsDiscount }),
+    });
+    assert.equal((await put(-5)).status, 400);
+    assert.equal((await (await put(1500)).json()).bmsDiscount, 1500);
+    // Cleared in Beheer: stored as 0, so the boot backfill never brings the old figure back.
+    assert.equal((await (await put(null)).json()).bmsDiscount, 0);
+    assert.equal((await (await put(2066.12)).json()).bmsDiscount, 2066.12);
+  });
+
+  test('a nettoprijs offer ends on exactly the typed price and keeps it when edited', async () => {
+    const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const cookie = extractCookie(loginRes);
+
+    const createRes = await fetch(`${BASE_URL}/api/quotes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customerName: 'Netto Klant',
+        selectedVehicleId: 'monjaro-emi-ultra',
+        configuration: { vehicleName: 'Monjaro EM-i', vehicleModel: 'ULTRA' },
+        accessories: [],
+        discountType: 'net',
+        discountValue: 42000,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const quote = await createRes.json();
+    assert.equal(quote.discountType, 'net');
+    assert.equal(quote.discountEuro, 42000);
+    assert.equal(quote.totalPrice, 42000);
+    assert.equal(quote.discountAmount, quote.basePrice + quote.accessories - 42000);
+
+    // An edit that doesn't touch the discount keeps the net price.
+    const updateRes = await fetch(`${BASE_URL}/api/quotes/${quote.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ notes: 'Nettoprijs afgesproken' }),
+    });
+    assert.equal(updateRes.status, 200);
+    const updated = await (await fetch(`${BASE_URL}/api/quotes/${quote.id}`, { headers: { Cookie: cookie } })).json();
+    assert.equal(updated.totalPrice, 42000);
+
+    const pdfRes = await fetch(`${BASE_URL}/api/pdf/${quote.id}`, { headers: { Cookie: cookie } });
+    assert.equal(pdfRes.status, 200);
+  });
+
   test('the Monjaro EM-i gets the shared options, its free Cloud White and ULTRA-only Sand Beige', async () => {
     const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',

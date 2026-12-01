@@ -24,7 +24,7 @@ function PricingSummary({ pricing, tradeInValue = 0 }) {
                 deducts €1000). Showing the raw value here as if it were what got deducted
                 would contradict the amount on the very next line, so only the percentage
                 case — never capped, always exactly what was entered — gets a number here. */}
-            Korting{pricing.discountType === 'fixed' ? '' : ` (${pricing.discountValue}%)`}
+            Korting{pricing.discountType === 'percentage' ? ` (${pricing.discountValue}%)` : ''}
           </span>
           <span className="price-value price-value--discount">-{formatPrice(pricing.discountAmount)}</span>
         </div>

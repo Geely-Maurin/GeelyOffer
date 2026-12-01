@@ -1,6 +1,18 @@
 // Pricing calculation utilities for Belgium (21% VAT)
 const VAT_RATE = 0.21;
-const DISCOUNT_TYPES = ['percentage', 'fixed'];
+const DISCOUNT_TYPES = ['percentage', 'fixed', 'net'];
+
+// 'fixed' and 'net' both hold a euro amount (stored in quotes.discountEuro), 'percentage'
+// a percentage (quotes.discountPercentage).
+export function isEuroDiscount(discountType) {
+  return discountType === 'fixed' || discountType === 'net';
+}
+
+// The discountValue a stored quote row was priced with.
+export function storedDiscountValue(quote) {
+  const type = quote.discountType || 'percentage';
+  return (isEuroDiscount(type) ? quote.discountEuro : quote.discountPercentage) || 0;
+}
 
 // Returns an error message if the inputs are unsafe to price, or null if they're valid.
 export function validatePricingInputs(basePrice, accessoriesPrice, discountType, discountValue) {
@@ -11,7 +23,7 @@ export function validatePricingInputs(basePrice, accessoriesPrice, discountType,
     return 'accessoriesPrice must be a non-negative number';
   }
   if (!DISCOUNT_TYPES.includes(discountType)) {
-    return 'discountType must be "percentage" or "fixed"';
+    return 'discountType must be "percentage", "fixed" or "net"';
   }
   if (!Number.isFinite(discountValue) || discountValue < 0) {
     return 'discountValue must be a non-negative number';
@@ -28,7 +40,11 @@ export function validatePricingInputs(basePrice, accessoriesPrice, discountType,
 //
 // discountType is either 'percentage' (discountValue is 0-100) or 'fixed' (discountValue is a
 // flat euro amount, e.g. a campaign discount) — a fixed discount is capped at the pre-discount
-// discountable amount so a quote can never go negative.
+// discountable amount so a quote can never go negative — or 'net' (nettoprijs: discountValue
+// is the end price incl. BTW the rep agreed on; the discount is whatever gets the total
+// there, 0 when no net price is entered). A net price below what can be reached (the
+// non-discountable items are never discounted) or above the undiscounted price lands on
+// the nearest reachable total instead.
 //
 // nonDiscountableAccessoriesPrice is the portion of accessoriesPrice that's excluded from
 // the discount — a mandatory fee (e.g. the delivery pack) or a "true accessory" bolted on
@@ -45,9 +61,11 @@ export function validatePricingInputs(basePrice, accessoriesPrice, discountType,
 export function calculatePricing(basePrice, accessoriesPrice = 0, discountType = 'percentage', discountValue = 0, nonDiscountableAccessoriesPrice = 0) {
   const subtotalBeforeDiscount = roundCents(basePrice + accessoriesPrice); // incl. BTW
   const discountableAmount = Math.max(0, roundCents(subtotalBeforeDiscount - nonDiscountableAccessoriesPrice));
-  const discountAmount = roundCents(discountType === 'fixed'
-    ? Math.min(discountValue, discountableAmount)
-    : (discountableAmount * discountValue) / 100);
+  let discountAmount;
+  if (discountType === 'fixed') discountAmount = Math.min(discountValue, discountableAmount);
+  else if (discountType === 'net') discountAmount = discountValue > 0 ? Math.min(Math.max(0, subtotalBeforeDiscount - discountValue), discountableAmount) : 0;
+  else discountAmount = (discountableAmount * discountValue) / 100;
+  discountAmount = roundCents(discountAmount);
   const totalInclVat = roundCents(subtotalBeforeDiscount - discountAmount);
   const totalExclVat = roundCents(totalInclVat / (1 + VAT_RATE));
   const vat = roundCents(totalInclVat - totalExclVat);

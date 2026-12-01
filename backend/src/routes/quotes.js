@@ -2,7 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { allAsync, getAsync, runAsync } from '../database/init.js';
-import { calculatePricing, validatePricingInputs } from '../utils/pricing.js';
+import { calculatePricing, validatePricingInputs, isEuroDiscount, storedDiscountValue } from '../utils/pricing.js';
 import { requireAuth, isManagerRole, blockPendingPasswordChange } from '../middleware/auth.js';
 import { loadQuoteForPdf, generateQuotePdfBuffer } from './pdf.js';
 import { sendQuoteEmail } from '../utils/email.js';
@@ -353,9 +353,11 @@ router.get('/export.csv', async (req, res) => {
 
     quotes.forEach((q) => {
       const configuration = JSON.parse(q.configuration || '{}');
-      const discount = q.discountType === 'fixed'
-        ? (q.discountEuro > 0 ? `€${q.discountEuro}` : '')
-        : (q.discountPercentage > 0 ? `${q.discountPercentage}%` : '');
+      const discount = q.discountType === 'net'
+        ? (q.discountEuro > 0 ? `Nettoprijs €${q.discountEuro}` : '')
+        : q.discountType === 'fixed'
+          ? (q.discountEuro > 0 ? `€${q.discountEuro}` : '')
+          : (q.discountPercentage > 0 ? `${q.discountPercentage}%` : '');
       const address = [q.customerStreet, [q.customerPostalCode, q.customerCity].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       lines.push([
         formatQuoteNumber(q),
@@ -591,7 +593,7 @@ router.post('/', async (req, res) => {
         accessoriesTotal,
         discountType,
         discountType === 'percentage' ? discountValue : 0,
-        discountType === 'fixed' ? discountValue : 0,
+        isEuroDiscount(discountType) ? discountValue : 0,
         pricing.discountAmount,
         'not_required',
         pricing.subtotal,
@@ -859,7 +861,7 @@ router.put('/:id', async (req, res) => {
     const resolvedDiscountType = discountType !== undefined ? discountType : quote.discountType;
     const resolvedDiscountValue = discountValue !== undefined
       ? discountValue
-      : (resolvedDiscountType === 'fixed' ? quote.discountEuro : quote.discountPercentage);
+      : storedDiscountValue({ ...quote, discountType: resolvedDiscountType });
 
     const validationError = validatePricingInputs(basePrice, accessoriesTotal, resolvedDiscountType, resolvedDiscountValue);
     if (validationError) {
@@ -871,7 +873,7 @@ router.put('/:id', async (req, res) => {
     // docs.
     const pricing = calculatePricing(basePrice, accessoriesTotal, resolvedDiscountType, resolvedDiscountValue, nonDiscountableAccessoriesTotal);
 
-    const previousDiscountValue = quote.discountType === 'fixed' ? quote.discountEuro : quote.discountPercentage;
+    const previousDiscountValue = storedDiscountValue(quote);
     const discountChanged = resolvedDiscountType !== quote.discountType || resolvedDiscountValue !== previousDiscountValue;
     const finalStatus = status || quote.status;
 
@@ -886,7 +888,7 @@ router.put('/:id', async (req, res) => {
       [
         resolvedDiscountType,
         resolvedDiscountType === 'percentage' ? resolvedDiscountValue : 0,
-        resolvedDiscountType === 'fixed' ? resolvedDiscountValue : 0,
+        isEuroDiscount(resolvedDiscountType) ? resolvedDiscountValue : 0,
         pricing.discountAmount,
         'not_required',
         accessoriesTotal,

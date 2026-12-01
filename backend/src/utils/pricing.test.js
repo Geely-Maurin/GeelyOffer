@@ -161,3 +161,32 @@ describe('cent-exact totals and excl./incl. BTW discount entry', () => {
     assert.equal(roundCents(-0.001), 0);
   });
 });
+
+describe('nettoprijs (discountType "net")', () => {
+  test('the end price is exactly what the rep typed, and the discount follows from it', () => {
+    // Monjaro EM-i ULTRA €46.490 + €1.000 options (of which €500 not discountable).
+    const p = calculatePricing(46490, 1000, 'net', 44000, 500);
+    assert.equal(p.total, 44000);
+    assert.equal(p.discountAmount, 3490);
+    assert.equal(roundCents(p.subtotal + p.vat), 44000);
+  });
+
+  test('a net price typed excl. BTW comes back as the same excl. figure', () => {
+    const p = calculatePricing(46490, 0, 'net', roundCents(36000 * 1.21));
+    assert.equal(p.subtotal, 36000);
+  });
+
+  test('an unreachable net price lands on the nearest possible total', () => {
+    // Can't go below the non-discountable €500.
+    assert.equal(calculatePricing(46490, 500, 'net', 100, 500).total, 500);
+    // Above the list price there is no discount (never a surcharge).
+    assert.equal(calculatePricing(46490, 0, 'net', 50000).total, 46490);
+    // No net price entered yet: no discount.
+    assert.equal(calculatePricing(46490, 0, 'net', 0).total, 46490);
+  });
+
+  test('"net" is an accepted discount type', () => {
+    assert.equal(validatePricingInputs(46490, 0, 'net', 44000), null);
+    assert.notEqual(validatePricingInputs(46490, 0, 'net', -1), null);
+  });
+});

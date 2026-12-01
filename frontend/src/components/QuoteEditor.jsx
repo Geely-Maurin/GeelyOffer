@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api } from '../utils/api'
 import {
   QUOTE_STATUSES, STATUS_LABELS,
-  SINGLE_SELECT_CATEGORIES,
+  SINGLE_SELECT_CATEGORIES, isEuroDiscount,
 } from '../utils/constants'
 import { accessoriesForVehicle, standardPaintFor } from '../utils/accessoryScope'
 import { missingCustomerFields } from '../utils/customerInfo'
@@ -102,7 +102,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
           }))
         setSelectedAccessories([...dedupedByName, ...customLines])
         const loadedDiscountType = quote.discountType || 'percentage'
-        const loadedDiscountValue = (quote.discountType === 'fixed' ? quote.discountEuro : quote.discountPercentage) || 0
+        const loadedDiscountValue = (isEuroDiscount(loadedDiscountType) ? quote.discountEuro : quote.discountPercentage) || 0
         setDiscountType(loadedDiscountType)
         setDiscountValue(loadedDiscountValue)
         setStatus(quote.status || 'draft')
@@ -257,6 +257,8 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
                   onTypeChange={setDiscountType}
                   onValueChange={setDiscountValue}
                   maxFixed={pricing?.subtotalBeforeDiscount}
+                  vehicle={vehicle}
+                  actualTotal={pricing?.total}
                 />
               </div>
 

@@ -10,7 +10,7 @@ import VehicleSelector from './VehicleSelector'
 import VariantSelector from './VariantSelector'
 import AccessoriesSelector from './AccessoriesSelector'
 import PricingSummary from './PricingSummary'
-import DiscountInputs from './DiscountInputs'
+import DiscountInputs, { bmsDiscountIncl } from './DiscountInputs'
 import CustomerForm from './CustomerForm'
 import TradeInForm from './TradeInForm'
 import MissingCustomerInfoModal from './MissingCustomerInfoModal'
@@ -359,7 +359,14 @@ function QuoteBuilder({ onQuoteCreated }) {
                   vehicles={vehicles}
                   selectedModel={selectedModel}
                   selectedVariant={selectedVariant}
-                  onSelect={setSelectedVariant}
+                  onSelect={(variant) => {
+                    // A BMS-korting applied for the previous trim follows the switch to
+                    // this trim's own figure; any other discount is left as typed.
+                    if (discountType === 'fixed' && discountValue > 0 && discountValue === bmsDiscountIncl(selectedVariant)) {
+                      setDiscountValue(bmsDiscountIncl(variant))
+                    }
+                    setSelectedVariant(variant)
+                  }}
                 />
               </div>
 
@@ -421,6 +428,8 @@ function QuoteBuilder({ onQuoteCreated }) {
                   onTypeChange={setDiscountType}
                   onValueChange={setDiscountValue}
                   maxFixed={pricing?.subtotalBeforeDiscount}
+                  vehicle={selectedVariant}
+                  actualTotal={pricing?.total}
                 />
               </div>
 
@@ -558,8 +567,8 @@ function QuoteBuilder({ onQuoteCreated }) {
                 )}
                 {discountValue > 0 && (
                   <div className="summary-row">
-                    <span>Korting</span>
-                    <strong>{discountType === 'fixed' ? formatPrice(discountValue) : `${discountValue}%`}</strong>
+                    <span>{discountType === 'net' ? 'Nettoprijs' : 'Korting'}</span>
+                    <strong>{discountType === 'percentage' ? `${discountValue}%` : formatPrice(discountValue)}</strong>
                   </div>
                 )}
                 <div className="summary-total">

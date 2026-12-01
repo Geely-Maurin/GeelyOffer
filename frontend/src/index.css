@@ -1269,3 +1269,24 @@ textarea {
     align-items: stretch;
   }
 }
+
+/* "BMS-korting toepassen" above the discount fields (DiscountInputs.jsx). */
+.bms-discount {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.bms-discount-amount {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* Explains the "Nettoprijs" discount type under its fields (DiscountInputs.jsx). */
+.discount-hint {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: -4px;
+}

@@ -45,7 +45,7 @@ const FIELD_LABELS = {
 
 function fmtDiscount(d) {
   if (!d) return '—'
-  return d.type === 'fixed' ? formatPrice(d.value) : `${d.value}%`
+  return d.type === 'net' ? `Nettoprijs ${formatPrice(d.value)}` : d.type === 'fixed' ? formatPrice(d.value) : `${d.value}%`
 }
 
 function describeDetails(entry) {
@@ -55,7 +55,7 @@ function describeDetails(entry) {
     case 'discount_applied':
     case 'discount_approved':
     case 'discount_rejected':
-      return d.discountType === 'fixed' ? formatPrice(d.discountValue) : `${d.discountValue}%`
+      return fmtDiscount({ type: d.discountType, value: d.discountValue })
     case 'discount_changed':
       return `${fmtDiscount(d.from)} → ${fmtDiscount(d.to)}`
     case 'status_changed':

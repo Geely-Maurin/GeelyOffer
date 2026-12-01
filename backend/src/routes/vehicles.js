@@ -4,6 +4,7 @@ import { allAsync, getAsync, runAsync } from '../database/init.js';
 import { requireAuth, requireAdmin, isManagerRole, blockPendingPasswordChange } from '../middleware/auth.js';
 import { logAudit } from '../utils/auditLog.js';
 import { DRIVETRAINS, defaultDrivetrain } from '../data/drivetrain.js';
+import { defaultBmsDiscount } from '../data/bmsDiscount.js';
 
 const router = express.Router();
 router.use(requireAuth, blockPendingPasswordChange);
@@ -28,6 +29,13 @@ function validateBasePrice(basePrice, comingSoon) {
 function validateDrivetrain(drivetrain) {
   if (drivetrain === undefined || drivetrain === null || drivetrain === '') return null;
   return DRIVETRAINS.includes(drivetrain) ? null : `Aandrijving moet ${DRIVETRAINS.join(', ')} of leeg zijn`;
+}
+
+// BMS-korting excl. BTW: a non-negative amount, or null / '' for none (stored as 0, see
+// backfillVehicleBmsDiscountIfMissing in database/init.js).
+function validateBmsDiscount(bmsDiscount) {
+  if (bmsDiscount === undefined || bmsDiscount === null || bmsDiscount === '') return null;
+  return Number.isFinite(bmsDiscount) && bmsDiscount >= 0 ? null : 'BMS-korting moet een bedrag van 0 of meer zijn';
 }
 
 // Get all active vehicles
@@ -64,14 +72,14 @@ router.get('/:id', async (req, res) => {
 // Add new vehicle (admin)
 router.post('/', requireAdmin, async (req, res) => {
   try {
-    const { name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, deliveryEstimate, drivetrain } = req.body;
+    const { name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, deliveryEstimate, drivetrain, bmsDiscount } = req.body;
 
     if (!name || !model) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
-    const drivetrainError = validateDrivetrain(drivetrain);
-    if (drivetrainError) {
-      return res.status(400).json({ error: drivetrainError });
+    const fieldError = validateDrivetrain(drivetrain) || validateBmsDiscount(bmsDiscount);
+    if (fieldError) {
+      return res.status(400).json({ error: fieldError });
     }
     // A "coming soon" model has no announced price yet — everything else still needs a
     // real, non-negative basePrice before it can appear as buildable. A "coming soon" model
@@ -84,8 +92,8 @@ router.post('/', requireAdmin, async (req, res) => {
 
     const id = uuidv4();
     await runAsync(
-      `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, deliveryEstimate, drivetrain)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, deliveryEstimate, drivetrain, bmsDiscount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         name,
@@ -101,6 +109,7 @@ router.post('/', requireAdmin, async (req, res) => {
         comingSoon ? 1 : 0,
         deliveryEstimate || null,
         drivetrain || defaultDrivetrain(name, model),
+        bmsDiscount === undefined ? (defaultBmsDiscount(name, model) ?? 0) : (bmsDiscount || 0),
       ]
     );
 
@@ -119,10 +128,10 @@ router.put('/:id', requireAdmin, async (req, res) => {
       return res.status(404).json({ error: 'Vehicle not found' });
     }
 
-    const { name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, active, comingSoon, deliveryEstimate, drivetrain } = req.body;
-    const drivetrainError = validateDrivetrain(drivetrain);
-    if (drivetrainError) {
-      return res.status(400).json({ error: drivetrainError });
+    const { name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, active, comingSoon, deliveryEstimate, drivetrain, bmsDiscount } = req.body;
+    const fieldError = validateDrivetrain(drivetrain) || validateBmsDiscount(bmsDiscount);
+    if (fieldError) {
+      return res.status(400).json({ error: fieldError });
     }
     const resolvedComingSoon = comingSoon === undefined ? existing.comingSoon : (comingSoon ? 1 : 0);
     // Only re-validated when this request actually touches basePrice or comingSoon — an
@@ -140,7 +149,7 @@ router.put('/:id', requireAdmin, async (req, res) => {
     }
 
     await runAsync(
-      `UPDATE vehicles SET name = ?, model = ?, basePrice = ?, fuel = ?, transmission = ?, power = ?, torque = ?, consumption = ?, specifications = ?, imageUrl = ?, active = ?, comingSoon = ?, deliveryEstimate = ?, drivetrain = ?
+      `UPDATE vehicles SET name = ?, model = ?, basePrice = ?, fuel = ?, transmission = ?, power = ?, torque = ?, consumption = ?, specifications = ?, imageUrl = ?, active = ?, comingSoon = ?, deliveryEstimate = ?, drivetrain = ?, bmsDiscount = ?
        WHERE id = ?`,
       [
         name ?? existing.name,
@@ -157,6 +166,7 @@ router.put('/:id', requireAdmin, async (req, res) => {
         resolvedComingSoon,
         deliveryEstimate !== undefined ? deliveryEstimate : existing.deliveryEstimate,
         drivetrain !== undefined ? (drivetrain || null) : existing.drivetrain,
+        bmsDiscount !== undefined ? (bmsDiscount || 0) : existing.bmsDiscount,
         req.params.id,
       ]
     );

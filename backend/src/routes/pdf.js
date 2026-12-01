@@ -694,7 +694,7 @@ function renderQuotePdf(doc, { quote, vehicle, items }) {
   // discountPercentage at 0, so checking only discountPercentage skipped this line
   // entirely for a fixed discount even though the totals below are already net of it.
   if (quote.discountAmount > 0) {
-    const label = quote.discountType === 'fixed' ? T.discountLabelFixed : T.discountLabel(quote.discountPercentage.toLocaleString(LOCALE[lang]));
+    const label = quote.discountType === 'fixed' || quote.discountType === 'net' ? T.discountLabelFixed : T.discountLabel(quote.discountPercentage.toLocaleString(LOCALE[lang]));
     doc.text(label, 350, yPos, { width: 120 });
     doc.text('-' + formatPrice(quote.discountAmount), 480, yPos, { width: 70, align: 'right' });
     yPos += 18;
