@@ -2,7 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { allAsync, getAsync, runAsync } from '../database/init.js';
-import { calculatePricing, validatePricingInputs, isEuroDiscount, storedDiscountValue } from '../utils/pricing.js';
+import { calculatePricing, validatePricingInputs, isEuroDiscount, storedDiscountValue, EXCEPTION_LIST_DISCOUNT } from '../utils/pricing.js';
 import { requireAuth, isManagerRole, blockPendingPasswordChange } from '../middleware/auth.js';
 import { loadQuoteForPdf, generateQuotePdfBuffer } from './pdf.js';
 import { sendQuoteEmail } from '../utils/email.js';
@@ -358,6 +358,9 @@ router.get('/export.csv', async (req, res) => {
         : q.discountType === 'fixed'
           ? (q.discountEuro > 0 ? `€${q.discountEuro}` : '')
           : (q.discountPercentage > 0 ? `${q.discountPercentage}%` : '');
+      const discountCell = q.exceptionList
+        ? [discount, `Uitzonderingslijst €${EXCEPTION_LIST_DISCOUNT}`].filter(Boolean).join(' + ')
+        : discount;
       const address = [q.customerStreet, [q.customerPostalCode, q.customerCity].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       lines.push([
         formatQuoteNumber(q),
@@ -370,7 +373,7 @@ router.get('/export.csv', async (req, res) => {
         q.customerVatNumber,
         `${configuration.vehicleName || ''} ${configuration.vehicleModel || ''}`.trim(),
         q.status,
-        discount,
+        discountCell,
         q.subtotal,
         q.vatAmount,
         q.totalPrice,
@@ -502,6 +505,7 @@ router.post('/', async (req, res) => {
       discountValue = 0,
       accessories = [],
       notes,
+      exceptionList = false,
       language = 'nl',
     } = req.body;
 
@@ -562,7 +566,7 @@ router.post('/', async (req, res) => {
     // Calculate pricing — non-discountable accessories (mandatory fees, or "true"
     // accessories like a towing hook) are priced in full but excluded from the discount
     // base, see calculatePricing's docs.
-    const pricing = calculatePricing(basePrice, accessoriesTotal, discountType, discountValue, nonDiscountableAccessoriesTotal);
+    const pricing = calculatePricing(basePrice, accessoriesTotal, discountType, discountValue, nonDiscountableAccessoriesTotal, exceptionList === true);
     const branch = await resolveActorBranch(req.user);
     // A showroomaanbieding gets no offer number (sequenceNumber NULL — formatQuoteNumber
     // shows "Showroom") and a short 2-hour lifetime instead of the usual QUOTE_VALIDITY_DAYS; the
@@ -572,8 +576,8 @@ router.post('/', async (req, res) => {
 
     // Insert quote
     await runAsync(
-      `INSERT INTO quotes (id, sequenceNumber, isShowroom, customerName, customerEmail, customerPhone, customerCompany, customerType, customerVatNumber, customerStreet, customerPostalCode, customerCity, selectedVehicleId, configuration, basePrice, accessories, discountType, discountPercentage, discountEuro, discountAmount, discountApprovalStatus, subtotal, vatAmount, totalPrice, notes, language, expiresAt, createdBy, createdByName, createdByEmail, createdByPhone, branchId, branchName, branchAddress, tradeInEnabled, tradeInMake, tradeInModel, tradeInYear, tradeInMileage, tradeInValue)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO quotes (id, sequenceNumber, isShowroom, customerName, customerEmail, customerPhone, customerCompany, customerType, customerVatNumber, customerStreet, customerPostalCode, customerCity, selectedVehicleId, configuration, basePrice, accessories, discountType, discountPercentage, discountEuro, exceptionList, discountAmount, discountApprovalStatus, subtotal, vatAmount, totalPrice, notes, language, expiresAt, createdBy, createdByName, createdByEmail, createdByPhone, branchId, branchName, branchAddress, tradeInEnabled, tradeInMake, tradeInModel, tradeInYear, tradeInMileage, tradeInValue)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         sequenceNumber,
@@ -594,6 +598,7 @@ router.post('/', async (req, res) => {
         discountType,
         discountType === 'percentage' ? discountValue : 0,
         isEuroDiscount(discountType) ? discountValue : 0,
+        pricing.exceptionList ? 1 : 0,
         pricing.discountAmount,
         'not_required',
         pricing.subtotal,
@@ -628,12 +633,12 @@ router.post('/', async (req, res) => {
       );
     }
 
-    if (discountValue > 0) {
+    if (discountValue > 0 || pricing.exceptionList) {
       await logAudit({
         entityType: 'quote',
         entityId: id,
         action: 'discount_applied',
-        details: { discountType, discountValue },
+        details: { discountType, discountValue, exceptionList: pricing.exceptionList },
         user: req.user,
       });
     }
@@ -670,8 +675,8 @@ router.post('/:id/duplicate', async (req, res) => {
     const sequenceNumber = await nextSequenceNumber();
 
     await runAsync(
-      `INSERT INTO quotes (id, sequenceNumber, customerName, customerEmail, customerPhone, customerCompany, customerType, customerVatNumber, customerStreet, customerPostalCode, customerCity, selectedVehicleId, configuration, basePrice, accessories, discountType, discountPercentage, discountEuro, discountAmount, discountApprovalStatus, subtotal, vatAmount, totalPrice, status, notes, language, expiresAt, createdBy, createdByName, createdByEmail, createdByPhone, branchId, branchName, branchAddress, tradeInEnabled, tradeInMake, tradeInModel, tradeInYear, tradeInMileage, tradeInValue)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, NULL, NULL, 0)`,
+      `INSERT INTO quotes (id, sequenceNumber, customerName, customerEmail, customerPhone, customerCompany, customerType, customerVatNumber, customerStreet, customerPostalCode, customerCity, selectedVehicleId, configuration, basePrice, accessories, discountType, discountPercentage, discountEuro, exceptionList, discountAmount, discountApprovalStatus, subtotal, vatAmount, totalPrice, status, notes, language, expiresAt, createdBy, createdByName, createdByEmail, createdByPhone, branchId, branchName, branchAddress, tradeInEnabled, tradeInMake, tradeInModel, tradeInYear, tradeInMileage, tradeInValue)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, NULL, NULL, 0)`,
       [
         id,
         sequenceNumber,
@@ -691,6 +696,7 @@ router.post('/:id/duplicate', async (req, res) => {
         source.discountType,
         source.discountPercentage,
         source.discountEuro,
+        source.exceptionList ? 1 : 0,
         source.discountAmount,
         'not_required',
         source.subtotal,
@@ -781,7 +787,7 @@ router.put('/:id', async (req, res) => {
       customerName, customerEmail, customerPhone, customerCompany,
       customerType, customerVatNumber, customerStreet, customerPostalCode, customerCity,
       tradeInEnabled, tradeInMake, tradeInModel, tradeInYear, tradeInMileage, tradeInValue,
-      notes, status, language,
+      notes, status, language, exceptionList,
     } = req.body;
     const quoteId = req.params.id;
 
@@ -871,10 +877,12 @@ router.put('/:id', async (req, res) => {
     // Non-discountable accessories (mandatory fees, or "true" accessories like a towing
     // hook) are priced in full but excluded from the discount base, see calculatePricing's
     // docs.
-    const pricing = calculatePricing(basePrice, accessoriesTotal, resolvedDiscountType, resolvedDiscountValue, nonDiscountableAccessoriesTotal);
+    const resolvedExceptionList = exceptionList !== undefined ? exceptionList === true : !!quote.exceptionList;
+    const pricing = calculatePricing(basePrice, accessoriesTotal, resolvedDiscountType, resolvedDiscountValue, nonDiscountableAccessoriesTotal, resolvedExceptionList);
 
     const previousDiscountValue = storedDiscountValue(quote);
-    const discountChanged = resolvedDiscountType !== quote.discountType || resolvedDiscountValue !== previousDiscountValue;
+    const discountChanged = resolvedDiscountType !== quote.discountType || resolvedDiscountValue !== previousDiscountValue
+      || resolvedExceptionList !== !!quote.exceptionList;
     const finalStatus = status || quote.status;
 
     // Only stamp sentAt on an actual draft->sent transition here — an edit that leaves an
@@ -883,12 +891,13 @@ router.put('/:id', async (req, res) => {
     const sentAt = finalStatus === 'sent' && quote.status !== 'sent' ? new Date().toISOString() : quote.sentAt;
 
     await runAsync(
-      `UPDATE quotes SET discountType = ?, discountPercentage = ?, discountEuro = ?, discountAmount = ?, discountApprovalStatus = ?, accessories = ?, subtotal = ?, vatAmount = ?, totalPrice = ?, customerName = ?, customerEmail = ?, customerPhone = ?, customerCompany = ?, customerType = ?, customerVatNumber = ?, customerStreet = ?, customerPostalCode = ?, customerCity = ?, tradeInEnabled = ?, tradeInMake = ?, tradeInModel = ?, tradeInYear = ?, tradeInMileage = ?, tradeInValue = ?, notes = ?, language = ?, status = ?, sentAt = ?, updatedAt = CURRENT_TIMESTAMP
+      `UPDATE quotes SET discountType = ?, discountPercentage = ?, discountEuro = ?, exceptionList = ?, discountAmount = ?, discountApprovalStatus = ?, accessories = ?, subtotal = ?, vatAmount = ?, totalPrice = ?, customerName = ?, customerEmail = ?, customerPhone = ?, customerCompany = ?, customerType = ?, customerVatNumber = ?, customerStreet = ?, customerPostalCode = ?, customerCity = ?, tradeInEnabled = ?, tradeInMake = ?, tradeInModel = ?, tradeInYear = ?, tradeInMileage = ?, tradeInValue = ?, notes = ?, language = ?, status = ?, sentAt = ?, updatedAt = CURRENT_TIMESTAMP
        WHERE id = ?`,
       [
         resolvedDiscountType,
         resolvedDiscountType === 'percentage' ? resolvedDiscountValue : 0,
         isEuroDiscount(resolvedDiscountType) ? resolvedDiscountValue : 0,
+        resolvedExceptionList ? 1 : 0,
         pricing.discountAmount,
         'not_required',
         accessoriesTotal,
@@ -941,8 +950,8 @@ router.put('/:id', async (req, res) => {
         entityId: quoteId,
         action: 'discount_changed',
         details: {
-          from: { type: quote.discountType, value: previousDiscountValue },
-          to: { type: resolvedDiscountType, value: resolvedDiscountValue },
+          from: { type: quote.discountType, value: previousDiscountValue, exceptionList: !!quote.exceptionList },
+          to: { type: resolvedDiscountType, value: resolvedDiscountValue, exceptionList: resolvedExceptionList },
         },
         user: req.user,
       });

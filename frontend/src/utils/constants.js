@@ -38,6 +38,10 @@ export const DISCOUNT_TYPE_LABELS = {
   net: 'Nettoprijs (eindprijs)',
 }
 
+// Extra discount (incl. BTW) for an "auto op uitzonderingslijst (paars)", on top of the
+// discount above. Mirrors EXCEPTION_LIST_DISCOUNT in backend/src/utils/pricing.js.
+export const EXCEPTION_LIST_DISCOUNT = 500
+
 // 'fixed' and 'net' hold a euro amount (quote.discountEuro), 'percentage' a percentage.
 export const isEuroDiscount = (type) => type === 'fixed' || type === 'net'
 

@@ -190,3 +190,29 @@ describe('nettoprijs (discountType "net")', () => {
     assert.notEqual(validatePricingInputs(46490, 0, 'net', -1), null);
   });
 });
+
+describe('auto op uitzonderingslijst (exceptionList)', () => {
+  test('adds €500 incl. BTW on top of a fixed or percentage discount', () => {
+    const fixed = calculatePricing(46490, 0, 'fixed', 1000, 0, true);
+    assert.equal(fixed.discountAmount, 1500);
+    assert.equal(fixed.exceptionListDiscount, 500);
+    assert.equal(fixed.total, 44990);
+    const pct = calculatePricing(40000, 0, 'percentage', 10, 0, true);
+    assert.equal(pct.discountAmount, 4500);
+    assert.equal(pct.total, 35500);
+  });
+
+  test('applies with no other discount, and lowers a net price by €500', () => {
+    assert.equal(calculatePricing(46490, 0, 'fixed', 0, 0, true).total, 45990);
+    assert.equal(calculatePricing(46490, 0, 'net', 44000, 0, true).total, 43500);
+  });
+
+  test('off by default, and capped at the discountable amount', () => {
+    const p = calculatePricing(46490, 0, 'fixed', 1000);
+    assert.equal(p.exceptionListDiscount, 0);
+    assert.equal(p.discountAmount, 1000);
+    const capped = calculatePricing(1000, 500, 'fixed', 800, 500, true);
+    assert.equal(capped.exceptionListDiscount, 200);
+    assert.equal(capped.total, 500);
+  });
+});

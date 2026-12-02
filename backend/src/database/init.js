@@ -614,7 +614,7 @@ function restoreDeliveryPackScopingIfWidened(database) {
 // a no-op in the normal case; it only ever touches a quote that is already wrong.
 function dedupeDoubledQuoteItems(database) {
   database.all(
-    `SELECT id, basePrice, discountType, discountPercentage, discountEuro FROM quotes
+    `SELECT id, basePrice, discountType, discountPercentage, discountEuro, exceptionList FROM quotes
       WHERE id IN (SELECT quoteId FROM quote_items GROUP BY quoteId, itemName HAVING COUNT(*) > 1)`,
     (err, quotes) => {
       if (err) { console.error('Error scanning for doubled quote items:', err.message); return; }
@@ -638,7 +638,7 @@ function dedupeDoubledQuoteItems(database) {
             const nonDiscountable = keep.filter((it) => !it.discountable).reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
             const discountType = q.discountType || 'percentage';
             const discountValue = storedDiscountValue(q);
-            const pricing = calculatePricing(q.basePrice, accessoriesTotal, discountType, discountValue, nonDiscountable);
+            const pricing = calculatePricing(q.basePrice, accessoriesTotal, discountType, discountValue, nonDiscountable, !!q.exceptionList);
             database.run(
               'UPDATE quotes SET accessories = ?, discountAmount = ?, subtotal = ?, vatAmount = ?, totalPrice = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
               [accessoriesTotal, pricing.discountAmount, pricing.subtotal, pricing.vat, pricing.total, q.id]
@@ -929,6 +929,9 @@ export function initializeDatabase() {
     // so nothing about already-stored quotes changes.
     addColumnIfMissing(database, 'quotes', 'discountType', "TEXT DEFAULT 'percentage'");
     addColumnIfMissing(database, 'quotes', 'discountEuro', 'REAL DEFAULT 0');
+    // 1 = auto op uitzonderingslijst (paars): EXCEPTION_LIST_DISCOUNT extra off, on top of
+    // the discount above — see calculatePricing in utils/pricing.js.
+    addColumnIfMissing(database, 'quotes', 'exceptionList', 'INTEGER DEFAULT 0');
     // Legacy column from the dropped discount-approval workflow (salespeople may now give
     // any discount without a manager's sign-off). Kept so old rows stay readable; every
     // quote is released from any pending/rejected state it was left in.

@@ -45,6 +45,11 @@ const FIELD_LABELS = {
 
 function fmtDiscount(d) {
   if (!d) return '—'
+  const base = fmtDiscountValue(d)
+  return d.exceptionList ? `${base} + uitzonderingslijst` : base
+}
+
+function fmtDiscountValue(d) {
   return d.type === 'net' ? `Nettoprijs ${formatPrice(d.value)}` : d.type === 'fixed' ? formatPrice(d.value) : `${d.value}%`
 }
 
@@ -55,7 +60,7 @@ function describeDetails(entry) {
     case 'discount_applied':
     case 'discount_approved':
     case 'discount_rejected':
-      return fmtDiscount({ type: d.discountType, value: d.discountValue })
+      return fmtDiscount({ type: d.discountType, value: d.discountValue, exceptionList: d.exceptionList })
     case 'discount_changed':
       return `${fmtDiscount(d.from)} → ${fmtDiscount(d.to)}`
     case 'status_changed':

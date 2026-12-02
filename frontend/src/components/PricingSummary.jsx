@@ -29,6 +29,12 @@ function PricingSummary({ pricing, tradeInValue = 0 }) {
           <span className="price-value price-value--discount">-{formatPrice(pricing.discountAmount)}</span>
         </div>
       )}
+      {pricing.exceptionListDiscount > 0 && (
+        <div className="price-row price-row--breakdown">
+          <span className="price-label">waarvan uitzonderingslijst (paars)</span>
+          <span className="price-value">-{formatPrice(pricing.exceptionListDiscount)}</span>
+        </div>
+      )}
 
       {/* Same flow as the bestelbon and the offer PDF: everything above is incl. BTW, so
           the incl.-BTW total follows straight after the discount, and only then the BTW

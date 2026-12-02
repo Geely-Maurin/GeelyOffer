@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DISCOUNT_TYPES, DISCOUNT_TYPE_LABELS } from '../utils/constants'
+import { DISCOUNT_TYPES, DISCOUNT_TYPE_LABELS, EXCEPTION_LIST_DISCOUNT } from '../utils/constants'
 import { exclVat, inclVat, roundCents, formatPrice } from '../utils/api'
 
 // The trim's BMS-korting (vehicles.bmsDiscount, excl. BTW) as the incl.-BTW amount the
@@ -30,7 +30,11 @@ export function bmsDiscountIncl(vehicle) {
 // types what the customer pays and the backend works out the discount (no other discount
 // applies on top). `actualTotal` is the total the pricing came back with, to flag a net
 // price that can't be reached (below the non-discountable items, or above the list price).
-export default function DiscountInputs({ type, value, onTypeChange, onValueChange, maxFixed, vehicle, actualTotal, idPrefix = 'discount' }) {
+//
+// `exceptionList` is the "Auto op uitzonderingslijst (paars)" checkbox: €500 incl. BTW extra
+// on top of whichever discount is entered (for a net price: the total ends €500 below it).
+// `exceptionListDiscount` is what the pricing actually took off for it.
+export default function DiscountInputs({ type, value, onTypeChange, onValueChange, maxFixed, vehicle, actualTotal, exceptionList = false, onExceptionListChange, exceptionListDiscount = 0, idPrefix = 'discount' }) {
   const [editing, setEditing] = useState(null) // 'incl' | 'excl' | null
   const [draft, setDraft] = useState('')
 
@@ -79,6 +83,19 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
     </div>
   )
 
+  const exceptionListToggle = onExceptionListChange && (
+    <label className="exception-list-toggle" htmlFor={`${idPrefix}-exception-list`}>
+      <input
+        id={`${idPrefix}-exception-list`}
+        type="checkbox"
+        checked={exceptionList}
+        onChange={(e) => onExceptionListChange(e.target.checked)}
+      />
+      <span className="exception-list-swatch" aria-hidden="true" />
+      Auto op uitzonderingslijst (paars): extra {formatPrice(EXCEPTION_LIST_DISCOUNT)} korting incl. BTW
+    </label>
+  )
+
   const typeSelect = (
     <div className="form-group" style={{ maxWidth: '220px' }}>
       <label htmlFor={`${idPrefix}-type`}>Type korting</label>
@@ -118,13 +135,15 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
           />
         </div>
       </div>
+      {exceptionListToggle}
       </>
     )
   }
 
   const what = type === 'net' ? 'Nettoprijs' : 'Korting'
   // Only once the rep leaves the field, so it doesn't flash while they type.
-  const netUnreachable = type === 'net' && editing === null && value > 0 && Number.isFinite(actualTotal) && roundCents(actualTotal) !== roundCents(value)
+  // The exception-list discount comes off the net price, so the expected total is that much lower.
+  const netUnreachable = type === 'net' && editing === null && value > 0 && Number.isFinite(actualTotal) && roundCents(actualTotal) !== roundCents(value - (exceptionList ? exceptionListDiscount : 0))
 
   // Fixed amount / net price: the type selector gets its own line so the incl. and excl.
   // BTW fields always sit side by side (the form-row grid has two columns).
@@ -164,9 +183,12 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
         <div className={netUnreachable ? 'error' : 'discount-hint'}>
           {netUnreachable
             ? `Deze nettoprijs is niet haalbaar: de eindprijs wordt ${formatPrice(actualTotal)}. Opties die niet kortbaar zijn (zoals het Delivery Pack) tellen altijd volledig mee, en de nettoprijs kan niet boven de prijs zonder korting liggen.`
-            : 'Vul de eindprijs in die de klant betaalt; de korting wordt daaruit berekend.'}
+            : exceptionList
+              ? `Vul de nettoprijs in; de ${formatPrice(EXCEPTION_LIST_DISCOUNT)} van de uitzonderingslijst gaat er nog af.`
+              : 'Vul de eindprijs in die de klant betaalt; de korting wordt daaruit berekend.'}
         </div>
       )}
+      {exceptionListToggle}
     </>
   )
 }

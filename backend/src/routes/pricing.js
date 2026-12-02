@@ -8,7 +8,7 @@ router.use(requireAuth, blockPendingPasswordChange);
 // Calculate pricing
 router.post('/calculate', (req, res) => {
   try {
-    const { basePrice, accessoriesPrice = 0, discountType = 'percentage', discountValue = 0, nonDiscountableAccessoriesPrice = 0 } = req.body;
+    const { basePrice, accessoriesPrice = 0, discountType = 'percentage', discountValue = 0, nonDiscountableAccessoriesPrice = 0, exceptionList = false } = req.body;
 
     // validatePricingInputs already requires a finite, non-negative basePrice below — no
     // separate `!basePrice` pre-check here, since that would also reject a legitimate
@@ -19,7 +19,7 @@ router.post('/calculate', (req, res) => {
       return res.status(400).json({ error: validationError });
     }
 
-    const pricing = calculatePricing(basePrice, accessoriesPrice, discountType, discountValue, nonDiscountableAccessoriesPrice);
+    const pricing = calculatePricing(basePrice, accessoriesPrice, discountType, discountValue, nonDiscountableAccessoriesPrice, exceptionList === true);
     res.json(pricing);
   } catch (error) {
     res.status(500).json({ error: error.message });

@@ -2,6 +2,10 @@
 const VAT_RATE = 0.21;
 const DISCOUNT_TYPES = ['percentage', 'fixed', 'net'];
 
+// Extra discount for a car on Geely's exception list ("auto's op uitzonderingslijst",
+// marked purple), incl. BTW. It comes on top of whatever discount the rep entered.
+export const EXCEPTION_LIST_DISCOUNT = 500;
+
 // 'fixed' and 'net' both hold a euro amount (stored in quotes.discountEuro), 'percentage'
 // a percentage (quotes.discountPercentage).
 export function isEuroDiscount(discountType) {
@@ -54,11 +58,17 @@ export function validatePricingInputs(basePrice, accessoriesPrice, discountType,
 // matching how the dealership's other quoting tool treats these: a discount reduces the
 // vehicle price and its configuration options, never a flat fee or bolt-on accessory.
 //
+// exceptionList (auto op uitzonderingslijst, paars) adds EXCEPTION_LIST_DISCOUNT on top of
+// the discount above — for a net price too, so the total ends that much below it. It
+// shares the discountable-amount cap, so the combined discount never exceeds it.
+// discountAmount is the combined figure; exceptionListDiscount the part of it that came
+// from the exception list.
+//
 // Every figure is rounded to whole cents *before* it feeds the next step, so the printed
 // ladder always adds up exactly: subtotalBeforeDiscount - discountAmount = total, and
 // subtotal (excl. BTW) + vat = total. Rounding only at the end could leave a one-cent gap
 // between the lines a customer sees on the offer.
-export function calculatePricing(basePrice, accessoriesPrice = 0, discountType = 'percentage', discountValue = 0, nonDiscountableAccessoriesPrice = 0) {
+export function calculatePricing(basePrice, accessoriesPrice = 0, discountType = 'percentage', discountValue = 0, nonDiscountableAccessoriesPrice = 0, exceptionList = false) {
   const subtotalBeforeDiscount = roundCents(basePrice + accessoriesPrice); // incl. BTW
   const discountableAmount = Math.max(0, roundCents(subtotalBeforeDiscount - nonDiscountableAccessoriesPrice));
   let discountAmount;
@@ -66,6 +76,10 @@ export function calculatePricing(basePrice, accessoriesPrice = 0, discountType =
   else if (discountType === 'net') discountAmount = discountValue > 0 ? Math.min(Math.max(0, subtotalBeforeDiscount - discountValue), discountableAmount) : 0;
   else discountAmount = (discountableAmount * discountValue) / 100;
   discountAmount = roundCents(discountAmount);
+  const exceptionListDiscount = exceptionList
+    ? roundCents(Math.max(0, Math.min(EXCEPTION_LIST_DISCOUNT, discountableAmount - discountAmount)))
+    : 0;
+  discountAmount = roundCents(discountAmount + exceptionListDiscount);
   const totalInclVat = roundCents(subtotalBeforeDiscount - discountAmount);
   const totalExclVat = roundCents(totalInclVat / (1 + VAT_RATE));
   const vat = roundCents(totalInclVat - totalExclVat);
@@ -77,6 +91,8 @@ export function calculatePricing(basePrice, accessoriesPrice = 0, discountType =
     discountType,
     discountValue,
     discountAmount,
+    exceptionList: !!exceptionList,
+    exceptionListDiscount,
     subtotal: totalExclVat, // total excl. BTW, after discount
     vat,
     vatRate: VAT_RATE,

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { api, formatPrice } from '../utils/api'
 import {
-  SINGLE_SELECT_CATEGORIES,
+  SINGLE_SELECT_CATEGORIES, EXCEPTION_LIST_DISCOUNT,
 } from '../utils/constants'
 import { accessoryAppliesToVehicle, standardPaintFor } from '../utils/accessoryScope'
 import { missingCustomerFields } from '../utils/customerInfo'
@@ -32,6 +32,8 @@ function QuoteBuilder({ onQuoteCreated }) {
   // A new offer starts with a fixed-amount discount; the rep can switch to a percentage.
   const [discountType, setDiscountType] = useState('fixed')
   const [discountValue, setDiscountValue] = useState(0)
+  // Auto op uitzonderingslijst (paars): €500 incl. BTW extra korting.
+  const [exceptionList, setExceptionList] = useState(false)
   const [pricing, setPricing] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -70,7 +72,7 @@ function QuoteBuilder({ onQuoteCreated }) {
     if (selectedVariant) {
       calculatePricing()
     }
-  }, [selectedVariant, selectedAccessories, discountType, discountValue])
+  }, [selectedVariant, selectedAccessories, discountType, discountValue, exceptionList])
 
   // "Mandatory" accessories (the delivery pack) are ticked by default: added whenever the
   // model or trim is picked, so every new offer starts with them. The salesperson can
@@ -161,7 +163,8 @@ function QuoteBuilder({ onQuoteCreated }) {
         accessoriesTotal,
         discountType,
         discountValue,
-        nonDiscountableAccessoriesTotal
+        nonDiscountableAccessoriesTotal,
+        exceptionList
       )
       if (requestId !== pricingRequestIdRef.current) return
       setPricing(pricingData)
@@ -191,7 +194,8 @@ function QuoteBuilder({ onQuoteCreated }) {
         },
         accessories: selectedAccessories,
         discountType,
-        discountValue
+        discountValue,
+        exceptionList,
       }
 
       await api.createQuote(quoteData)
@@ -218,6 +222,7 @@ function QuoteBuilder({ onQuoteCreated }) {
         accessories: selectedAccessories,
         discountType,
         discountValue,
+        exceptionList,
       })
       setError('')
       alert('Showroomaanbieding aangemaakt. Ze verdwijnt automatisch na 2 uur.')
@@ -430,6 +435,9 @@ function QuoteBuilder({ onQuoteCreated }) {
                   maxFixed={pricing?.subtotalBeforeDiscount}
                   vehicle={selectedVariant}
                   actualTotal={pricing?.total}
+                  exceptionList={exceptionList}
+                  onExceptionListChange={setExceptionList}
+                  exceptionListDiscount={pricing?.exceptionListDiscount}
                 />
               </div>
 
@@ -569,6 +577,12 @@ function QuoteBuilder({ onQuoteCreated }) {
                   <div className="summary-row">
                     <span>{discountType === 'net' ? 'Nettoprijs' : 'Korting'}</span>
                     <strong>{discountType === 'percentage' ? `${discountValue}%` : formatPrice(discountValue)}</strong>
+                  </div>
+                )}
+                {exceptionList && (
+                  <div className="summary-row">
+                    <span>Uitzonderingslijst (paars)</span>
+                    <strong>{formatPrice(EXCEPTION_LIST_DISCOUNT)}</strong>
                   </div>
                 )}
                 <div className="summary-total">

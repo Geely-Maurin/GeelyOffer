@@ -240,6 +240,57 @@ describe('server integration', () => {
     assert.equal(pdfRes.status, 200);
   });
 
+  test('an auto op uitzonderingslijst gets €500 extra off, kept on edit and on duplicate', async () => {
+    const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const cookie = extractCookie(loginRes);
+
+    const createRes = await fetch(`${BASE_URL}/api/quotes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customerName: 'Paars Klant',
+        selectedVehicleId: 'monjaro-emi-ultra',
+        configuration: { vehicleName: 'Monjaro EM-i', vehicleModel: 'ULTRA' },
+        accessories: [],
+        discountType: 'fixed',
+        discountValue: 1000,
+        exceptionList: true,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const quote = await createRes.json();
+    assert.equal(quote.exceptionList, 1);
+    assert.equal(quote.discountEuro, 1000);
+    assert.equal(quote.discountAmount, 1500);
+    const listPrice = quote.basePrice + quote.accessories;
+    assert.equal(quote.totalPrice, listPrice - 1500);
+
+    const get = async (id) => (await fetch(`${BASE_URL}/api/quotes/${id}`, { headers: { Cookie: cookie } })).json();
+    const put = (body) => fetch(`${BASE_URL}/api/quotes/${quote.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify(body),
+    });
+
+    // An edit that doesn't mention it keeps it.
+    assert.equal((await put({ notes: 'Paarse lijst' })).status, 200);
+    assert.equal((await get(quote.id)).totalPrice, listPrice - 1500);
+
+    const dupRes = await fetch(`${BASE_URL}/api/quotes/${quote.id}/duplicate`, { method: 'POST', headers: { Cookie: cookie } });
+    const dup = await dupRes.json();
+    assert.equal((await get(dup.id)).exceptionList, 1);
+
+    // Unticked: back to only the €1000.
+    assert.equal((await put({ exceptionList: false })).status, 200);
+    const unticked = await get(quote.id);
+    assert.equal(unticked.exceptionList, 0);
+    assert.equal(unticked.totalPrice, listPrice - 1000);
+  });
+
   test('the Monjaro EM-i gets the shared options, its free Cloud White and ULTRA-only Sand Beige', async () => {
     const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',

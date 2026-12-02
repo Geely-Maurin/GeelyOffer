@@ -28,6 +28,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
   const [selectedAccessories, setSelectedAccessories] = useState([])
   const [discountType, setDiscountType] = useState('percentage')
   const [discountValue, setDiscountValue] = useState(0)
+  const [exceptionList, setExceptionList] = useState(false)
   const [status, setStatus] = useState('draft')
   const [customerInfo, setCustomerInfo] = useState({
     customerName: '', customerEmail: '', customerPhone: '',
@@ -105,6 +106,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
         const loadedDiscountValue = (isEuroDiscount(loadedDiscountType) ? quote.discountEuro : quote.discountPercentage) || 0
         setDiscountType(loadedDiscountType)
         setDiscountValue(loadedDiscountValue)
+        setExceptionList(!!quote.exceptionList)
         setStatus(quote.status || 'draft')
         setOriginalStatus(quote.status || 'draft')
         setCustomerInfo({
@@ -148,11 +150,11 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
     const lineTotal = (acc) => acc.price * (acc.quantity || 1)
     const accessoriesTotal = selectedAccessories.reduce((sum, acc) => sum + lineTotal(acc), 0)
     const nonDiscountableAccessoriesTotal = selectedAccessories.filter((acc) => !acc.discountable).reduce((sum, acc) => sum + lineTotal(acc), 0)
-    api.calculatePricing(vehicle.basePrice, accessoriesTotal, discountType, discountValue, nonDiscountableAccessoriesTotal)
+    api.calculatePricing(vehicle.basePrice, accessoriesTotal, discountType, discountValue, nonDiscountableAccessoriesTotal, exceptionList)
       .then((data) => { if (!cancelled) setPricing(data) })
       .catch((err) => { if (!cancelled) setError('Kon prijs niet berekenen: ' + err.message) })
     return () => { cancelled = true }
-  }, [vehicle, selectedAccessories, discountType, discountValue])
+  }, [vehicle, selectedAccessories, discountType, discountValue, exceptionList])
 
   // Same reasoning as QuoteBuilder.jsx: every quote carries an exterior-colour line, so
   // the free "Standaardkleur: Wit" (€0) stands in whenever the exterior category is empty
@@ -182,6 +184,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
         ...tradeIn,
         discountType,
         discountValue,
+        exceptionList,
         accessories: selectedAccessories,
         status,
       })
@@ -259,6 +262,9 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
                   maxFixed={pricing?.subtotalBeforeDiscount}
                   vehicle={vehicle}
                   actualTotal={pricing?.total}
+                  exceptionList={exceptionList}
+                  onExceptionListChange={setExceptionList}
+                  exceptionListDiscount={pricing?.exceptionListDiscount}
                 />
               </div>
 
