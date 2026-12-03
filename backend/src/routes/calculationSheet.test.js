@@ -88,3 +88,17 @@ test('tweedehands wagen: only the aankoopprijs is filled in, winstmarge = VKP - 
   assert.equal(margin.formula, `${vkp.address}-N(${purchase.address})`);
   assert.equal(vkp.protection?.locked ?? true, true);
 });
+
+test('overzicht korting copies the BMS-korting and the ship-in, whatever the VKP', async () => {
+  const E2 = { name: 'Geely E2', model: 'ULTRA', bmsDiscount: 2479.34, specifications: '{}' };
+  const items = [{ itemName: 'Delivery Pack', unitPrice: 949, quantity: 1, discountable: 0 }];
+  const quote = { customerName: 'T', sequenceNumber: 1, basePrice: 25000, subtotal: 21000, dealType: 'bms', exceptionList: 0 };
+  const f = await figures({ quote, vehicle: E2, items, catalog: [] });
+  assert.equal(f['KORTING KLANT (totaal)'], 2479.34);
+  assert.equal(f['SUPPORT DEALER'] ?? 0, 0); // a cached 0 reads back empty
+  assert.equal(f['TE CLAIMEN BIJ GEELY'], 2479.34);
+
+  const bigger = await figures(e5Quote('bms', 6371.90));
+  assert.equal(bigger['KORTING KLANT (totaal)'], 5371.90);
+  assert.equal(bigger['SUPPORT DEALER'], 600);
+});

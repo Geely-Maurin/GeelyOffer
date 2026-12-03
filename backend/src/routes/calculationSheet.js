@@ -260,11 +260,16 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
     result: (values[catalogue] * split.marginPct) / 100,
   }, { pct: split.marginPct / 100 });
 
+  // geely: what Geely pays; shipIn: the dealer's share; totalDiscount: the discount the
+  // BMS overview gives for this deal type (null when there's no action).
   let geely;
+  let shipIn = null;
+  let totalDiscount = null;
   if (dealType === 'bms') {
     const bms = line('BMS-KORTING (BMS-overzicht)', split.bmsAmount, { indent: 1 });
+    totalDiscount = { formula: bms, result: values[bms] };
     const shipInRow = row;
-    const shipIn = line(`SHIP-IN DEALER (${split.shipInPct}%)`, {
+    shipIn = line(`SHIP-IN DEALER (${split.shipInPct}%)`, {
       formula: `${catalogue}*${pctRow(shipInRow)}`,
       result: (values[catalogue] * split.shipInPct) / 100,
     }, { pct: split.shipInPct / 100, indent: 1 });
@@ -274,7 +279,7 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
     }, { bold: true });
   } else if (dealType !== 'none') {
     const shipInRow = row;
-    line(`SHIP-IN DEALER (${split.shipInPct}% van ${split.discountPct}%)`, {
+    shipIn = line(`SHIP-IN DEALER (${split.shipInPct}% van ${split.discountPct}%)`, {
       formula: `${catalogue}*${pctRow(shipInRow)}`,
       result: (values[catalogue] * split.shipInPct) / 100,
     }, { pct: split.shipInPct / 100, indent: 1 });
@@ -283,6 +288,7 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
       formula: `${catalogue}*${pctRow(geelyRow)}`,
       result: (values[catalogue] * split.geelyPct) / 100,
     }, { pct: split.geelyPct / 100, bold: true });
+    totalDiscount = { formula: `${shipIn}+${geely}`, result: values[shipIn] + values[geely] };
   } else {
     geely = line('SUPPORT GEELY (geen actie)', 0, { bold: true });
   }
@@ -308,14 +314,10 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
   // Summary: who pays the customer's discount.
   section('OVERZICHT KORTING');
   line('CATALOGUSPRIJS', { formula: catalogue, result: values[catalogue] });
-  const discount = line('KORTING KLANT (totaal)', {
-    formula: `${catalogue}+${accessoriesTotal.formula}-${vkp}`,
-    result: values[catalogue] + accessoriesTotal.result - values[vkp],
-  });
-  line('SUPPORT DEALER', {
-    formula: `${discount}-${geely}-${paars}`,
-    result: values[discount] - values[geely] - values[paars],
-  });
+  // The discount as the BMS overview gives it and the dealer's share (ship-in), copied from
+  // the lines above; an extra discount beyond the action only shows in WINST / VERLIES.
+  line('KORTING KLANT (totaal)', totalDiscount || 0);
+  line('SUPPORT DEALER', shipIn ? { formula: shipIn, result: values[shipIn] } : 0);
   line(`SUPPORT GEELY (${dealLabel})`, { formula: geely, result: values[geely] });
   line('SUPPORT GEELY UITZONDERINGSLIJST (PAARS)', { formula: paars, result: values[paars] });
   line('TE CLAIMEN BIJ GEELY', {
