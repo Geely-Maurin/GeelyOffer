@@ -25,6 +25,9 @@ export const DEAL_TYPE_LABELS = {
 // every model.
 export const TRANSPORT_COST_EXCL_VAT = 400;
 export const LEGAL_KIT_EXCL_VAT = 784.30;
+// Extra costs set against the wettelijke kit (fuel, number plate, ...), next to the
+// transport, excl. BTW.
+export const EXTRA_COSTS_EXCL_VAT = 111.25;
 
 // discount: customer discount in % ('bms' uses the trim's BMS amount instead).
 // shipIn: the dealer's part of it in % ('all' = the dealer pays the whole discount).

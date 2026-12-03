@@ -31,8 +31,9 @@ async function figures(data) {
 
 test('BMS sale on an E5 PRO matches the hand-made sheet', async () => {
   const f = await figures(e5Quote('bms', 5371.90));
-  assert.equal(f['NETTO AKP'], 23228.10);
-  assert.equal(f['WINST / VERLIES'], 1400);
+  assert.equal(f['NETTO AKP'], 22828.10);
+  assert.equal(f['RESULTAAT WETTELIJKE KIT'], 273.05);
+  assert.equal(f['WINST / VERLIES'], 2073.05);
   assert.equal(f['SUPPORT DEALER'], 600);
   assert.equal(f['TE CLAIMEN BIJ GEELY'], 4771.90);
 });
@@ -47,13 +48,13 @@ test('fleet 1-49: Geely pays 6% of 9%, the dealer 3%', async () => {
   const f = await figures(e5Quote('fleet_1_49', 2700));
   assert.equal(f['TE CLAIMEN BIJ GEELY'], 1800);
   assert.equal(f['SUPPORT DEALER'], 900);
-  assert.equal(f['WINST / VERLIES'], 1100);
+  assert.equal(f['WINST / VERLIES'], 1773.05);
 });
 
 test('a bigger own discount comes out of the dealer profit, Geely stays the same', async () => {
   const f = await figures(e5Quote('bms', 6371.90));
   assert.equal(f['TE CLAIMEN BIJ GEELY'], 4771.90);
-  assert.equal(f['WINST / VERLIES'], 400);
+  assert.equal(f['WINST / VERLIES'], 1073.05);
 });
 
 test('deal types follow the BMS overview per model', () => {

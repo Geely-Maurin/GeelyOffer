@@ -7,7 +7,7 @@ import { formatQuoteNumber } from '../utils/quoteNumber.js';
 import { loadQuoteForPdf } from './pdf.js';
 import { classifyItems } from './orderForm.js';
 import { STANDARD_UPHOLSTERY } from '../data/orderFormText.js';
-import { DEAL_TYPE_LABELS, TRANSPORT_COST_EXCL_VAT, LEGAL_KIT_EXCL_VAT, dealSplit } from '../data/dealTypes.js';
+import { DEAL_TYPE_LABELS, TRANSPORT_COST_EXCL_VAT, LEGAL_KIT_EXCL_VAT, EXTRA_COSTS_EXCL_VAT, dealSplit } from '../data/dealTypes.js';
 
 // The berekeningsblad: an internal Excel sheet per sale showing what the dealership earns
 // on it and what can be claimed from Geely. Same layout and sums as the sheet the sales
@@ -293,11 +293,22 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
     geely = line('SUPPORT GEELY (geen actie)', 0, { bold: true });
   }
   const paars = line('SUPPORT GEELY UITZONDERINGSLIJST (PAARS)', quote.exceptionList ? EXCEPTION_LIST_EXCL_VAT : 0, { bold: true });
-  const transport = line('TRANSPORTKOST', TRANSPORT_COST_EXCL_VAT);
   const akp = line('NETTO AKP', {
-    formula: `${catalogue}-${margin}-${geely}-${paars}+${transport}`,
-    result: values[catalogue] - values[margin] - values[geely] - values[paars] + values[transport],
+    formula: `${catalogue}-${margin}-${geely}-${paars}`,
+    result: values[catalogue] - values[margin] - values[geely] - values[paars],
   }, { bold: true, fill: LIGHT });
+  row += 1;
+
+  // The wettelijke kit is sold to the customer; the transport and extra costs are set
+  // against it, and what's left counts towards the profit.
+  section('WETTELIJKE KIT');
+  const kitSale = line('VERKOOP WETTELIJKE KIT', { formula: accessoryCells[0], result: values[accessoryCells[0]] }, { indent: 1 });
+  const transport = line('TRANSPORTKOST', TRANSPORT_COST_EXCL_VAT, { indent: 1 });
+  const extraCosts = line('BIJKOMENDE KOSTEN (brandstof, nummerplaat, ...)', EXTRA_COSTS_EXCL_VAT, { indent: 1 });
+  const kitResult = line('RESULTAAT WETTELIJKE KIT', {
+    formula: `${kitSale}-${transport}-${extraCosts}`,
+    result: values[kitSale] - values[transport] - values[extraCosts],
+  }, { bold: true });
   row += 1;
 
   const vkp = line('VKP KLANT (offerte, incl. accessoires)', roundCents(quote.subtotal));
@@ -306,8 +317,8 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
     result: values[vkp] - accessoriesTotal.result,
   });
   line('WINST / VERLIES', {
-    formula: `${vkpWithoutAccessories}-${akp}`,
-    result: values[vkpWithoutAccessories] - values[akp],
+    formula: `${vkpWithoutAccessories}-${akp}+${kitResult}`,
+    result: values[vkpWithoutAccessories] - values[akp] + values[kitResult],
   }, { bold: true, fill: GREEN });
   row += 1;
 
