@@ -162,6 +162,10 @@ function QuoteList() {
     downloadBlob(await api.generateOrderForm(quote.id), `${prefix}_${formatQuoteNumber(quote)}.pdf`)
   })
 
+  const handleDownloadCalculationSheet = (quote) => withBusy(quote.id, async () => {
+    downloadBlob(await api.generateCalculationSheet(quote.id), `Berekeningsblad_${formatQuoteNumber(quote)}.xlsx`)
+  })
+
   const handleDuplicate = (quoteId) => withBusy(quoteId, async () => {
     await api.duplicateQuote(quoteId)
     await load()
@@ -356,6 +360,16 @@ function QuoteList() {
                             title="Bestelbon afdrukken om te laten ondertekenen"
                           >
                             Bestelbon
+                          </button>
+                        )}
+                        {!quote.isShowroom && (
+                          <button
+                            className="btn btn-outline"
+                            onClick={() => handleDownloadCalculationSheet(quote)}
+                            disabled={busyIds.includes(quote.id)}
+                            title="Berekeningsblad (Excel): winst op deze verkoop en wat Geely terugbetaalt"
+                          >
+                            Berekeningsblad
                           </button>
                         )}
                         {!quote.isShowroom && (

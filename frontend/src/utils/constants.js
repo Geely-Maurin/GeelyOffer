@@ -42,6 +42,47 @@ export const DISCOUNT_TYPE_LABELS = {
 // discount above. Mirrors EXCEPTION_LIST_DISCOUNT in backend/src/utils/pricing.js.
 export const EXCEPTION_LIST_DISCOUNT = 500
 
+// Type verkoop, from Geely's BMS-overzicht: picking one fills in the customer discount, and
+// the berekeningsblad uses it to split that discount between the dealer and Geely.
+// Mirrors backend/src/data/dealTypes.js (which also holds the ship-in percentages).
+export const DEAL_TYPES = ['none', 'bms', 'fleet_1_49', 'fleet_50_99', 'fleet_100', 'leaseco', 'ayvens']
+
+export const DEAL_TYPE_LABELS = {
+  none: 'Geen actie',
+  bms: 'BMS-actie',
+  fleet_1_49: 'Fleet 1-49 wagens',
+  fleet_50_99: 'Fleet 50-99 wagens',
+  fleet_100: 'Fleet 100+ wagens',
+  leaseco: 'Leasemaatschappij: eigen inschrijving / werknemers',
+  ayvens: 'Ayvens-campagne',
+}
+
+// Customer discount in % per deal type and model; 'bms' uses the trim's BMS amount.
+// A deal type missing for a model is not offered (the Monjaro only has the BMS action).
+const DEAL_DISCOUNT_PCT = {
+  'Geely E2': { fleet_1_49: 9, fleet_50_99: 11, fleet_100: 13, leaseco: 17, ayvens: 3 },
+  'Geely E5': { fleet_1_49: 9, fleet_50_99: 11, fleet_100: 13, leaseco: 17, ayvens: 5 },
+  'Starray EM-i': { fleet_1_49: 9, fleet_50_99: 11, fleet_100: 13, leaseco: 17, ayvens: 5 },
+  'Monjaro EM-i': {},
+}
+
+const BMS_MODELS = ['Geely E2', 'Geely E5', 'Starray EM-i', 'Monjaro EM-i']
+
+export function isDealTypeAllowed(dealType, vehicle) {
+  if (dealType === 'none') return true
+  if (dealType === 'bms') return BMS_MODELS.includes(vehicle?.name) && Number(vehicle?.bmsDiscount) > 0
+  return DEAL_DISCOUNT_PCT[vehicle?.name]?.[dealType] !== undefined
+}
+
+export function dealTypeOptions(vehicle) {
+  return DEAL_TYPES.filter((t) => isDealTypeAllowed(t, vehicle))
+}
+
+// The customer discount percentage of a non-BMS deal type for this trim, or null.
+export function dealTypePercentage(dealType, vehicle) {
+  return DEAL_DISCOUNT_PCT[vehicle?.name]?.[dealType] ?? null
+}
+
 // 'fixed' and 'net' hold a euro amount (quote.discountEuro), 'percentage' a percentage.
 export const isEuroDiscount = (type) => type === 'fixed' || type === 'net'
 

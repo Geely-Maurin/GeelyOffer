@@ -1,0 +1,311 @@
+import express from 'express';
+import ExcelJS from 'exceljs';
+import { allAsync } from '../database/init.js';
+import { requireAuth, blockPendingPasswordChange } from '../middleware/auth.js';
+import { roundCents, EXCEPTION_LIST_DISCOUNT } from '../utils/pricing.js';
+import { formatQuoteNumber } from '../utils/quoteNumber.js';
+import { loadQuoteForPdf } from './pdf.js';
+import { classifyItems } from './orderForm.js';
+import { STANDARD_UPHOLSTERY } from '../data/orderFormText.js';
+import { DEAL_TYPE_LABELS, TRANSPORT_COST_EXCL_VAT, LEGAL_KIT_EXCL_VAT, dealSplit } from '../data/dealTypes.js';
+
+// The berekeningsblad: an internal Excel sheet per sale showing what the dealership earns
+// on it and what can be claimed from Geely. Same layout and sums as the sheet the sales
+// team filled in by hand ("E5 - BEREKENING.xlsx"), filled in from the offer:
+//
+//   Totaal catalogus = basisprijs + opties (the discountable lines: colour, interior, ...)
+//   Netto AKP        = catalogus - marge - support Geely - support paars + transport
+//   VKP zonder acc.  = VKP klant (offer total excl. BTW) - accessoires
+//   Winst / verlies  = VKP zonder acc. - Netto AKP
+//
+// Accessoires are the non-discountable lines (wettelijke kit = Delivery Pack, towing hook,
+// Club Serenity, ...). What Geely pays follows from the offer's deal type (data/dealTypes.js).
+// The 2% bonus margin is deliberately left out until the business asks for it.
+//
+// Every figure is written as a live formula (with its value cached, so previews show it
+// too), so a colleague can still correct a number in Excel and the rest follows.
+
+const VAT_FACTOR = 1.21;
+const EXCEPTION_LIST_EXCL_VAT = roundCents(EXCEPTION_LIST_DISCOUNT / VAT_FACTOR);
+
+const EURO = '"€" #,##0.00;[Red]-"€" #,##0.00';
+const PERCENT = '0.0%';
+const NAVY = 'FF1F4E78';
+const LIGHT = 'FFF2F4F7';
+const YELLOW = 'FFFFF2CC';
+const GREEN = 'FFE2EFDA';
+
+const router = express.Router();
+
+const excl = (incl) => roundCents(incl / VAT_FACTOR);
+
+function stripPrefix(name) {
+  return String(name || '').replace(/^[^:]+:\s*/, '');
+}
+
+function customerLabel(quote) {
+  return [quote.customerCompany, quote.customerName].filter(Boolean).join(' - ');
+}
+
+function customerAddress(quote) {
+  const city = [quote.customerPostalCode, quote.customerCity].filter(Boolean).join(' ');
+  return [quote.customerStreet, city].filter(Boolean).join(', ');
+}
+
+function motorLabel(vehicle) {
+  let specs = {};
+  try {
+    specs = JSON.parse(vehicle.specifications || '{}') || {};
+  } catch {
+    specs = {};
+  }
+  return [vehicle.power, specs.battery, vehicle.drivetrain].filter(Boolean).join(' · ');
+}
+
+function itemLine(item) {
+  const name = item.quantity > 1 ? `${item.quantity} × ${item.itemName}` : item.itemName;
+  return { label: name, amount: excl(item.unitPrice * item.quantity) };
+}
+
+// The sheet's lines from the offer: options count towards the catalogue price (and the
+// margin), accessories don't. The wettelijke kit is always on it, at the offer's Delivery
+// Pack price, or the standard price if the offer has none.
+export function sheetLines({ quote, vehicle, items, catalog }) {
+  const categoryByName = new Map(catalog.map((row) => [row.name, row.category]));
+  const { color, upholstery, deliveryPack } = classifyItems(items, categoryByName);
+
+  const options = items.filter((item) => item.discountable && item !== deliveryPack).map(itemLine);
+  const accessories = [
+    deliveryPack
+      ? { label: 'Wettelijke kit (Delivery Pack)', amount: excl(deliveryPack.unitPrice * deliveryPack.quantity) }
+      : { label: 'Wettelijke kit (Delivery Pack)', amount: LEGAL_KIT_EXCL_VAT },
+    ...items.filter((item) => !item.discountable && item !== deliveryPack).map(itemLine),
+  ];
+
+  return {
+    basePrice: excl(quote.basePrice),
+    options,
+    accessories,
+    color: color ? stripPrefix(color.itemName) : '',
+    interior: stripPrefix(upholstery ? upholstery.itemName : STANDARD_UPHOLSTERY[vehicle.name] || ''),
+  };
+}
+
+// Builds the workbook. Figures are excl. BTW in column C, incl. BTW in column D.
+export async function buildCalculationSheet({ quote, vehicle, items, catalog }) {
+  const lines = sheetLines({ quote, vehicle, items, catalog });
+  const dealType = quote.dealType || 'none';
+  const dealLabel = DEAL_TYPE_LABELS[dealType] || DEAL_TYPE_LABELS.none;
+
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Geely offertetool';
+  workbook.calcProperties.fullCalcOnLoad = true;
+  const ws = workbook.addWorksheet('Berekeningsblad', {
+    pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1, margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 } },
+    views: [{ showGridLines: false }],
+  });
+  ws.columns = [{ width: 52 }, { width: 10 }, { width: 18 }, { width: 18 }];
+
+  let row = 1;
+  const values = {}; // cached results by cell address, so later formulas can cache theirs
+
+  const title = ws.getCell('A1');
+  title.value = `BEREKENINGSBLAD ${vehicle.name} ${vehicle.model}`.toUpperCase();
+  title.font = { bold: true, size: 15, color: { argb: NAVY } };
+  ws.mergeCells('A1:D1');
+  row = 3;
+
+  const info = (label, value, { highlight = false } = {}) => {
+    ws.getCell(`A${row}`).value = label;
+    ws.getCell(`A${row}`).font = { bold: true, size: 10 };
+    ws.mergeCells(`B${row}:D${row}`);
+    const cell = ws.getCell(`B${row}`);
+    cell.value = value || '';
+    if (highlight) {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YELLOW } };
+      cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+    }
+    row += 1;
+  };
+
+  info('NAAM KLANT', customerLabel(quote));
+  info('ADRES', customerAddress(quote));
+  info('EMAILADRES', quote.customerEmail);
+  info('OFFERTENUMMER', formatQuoteNumber(quote));
+  info('VERKOPER', [quote.createdByName, quote.branchName].filter(Boolean).join(' - '));
+  info('MODEL', vehicle.name);
+  info('UITRUSTING NIVEAU', vehicle.model);
+  info('MOTOR', motorLabel(vehicle));
+  info('KLEUR', lines.color);
+  info('INTERIEUR', lines.interior);
+  info('TYPE VERKOOP', dealLabel);
+  info('BESTELBONNUMMER / CHASSISNR', '', { highlight: true });
+  row += 1;
+
+  // Column headers
+  ['', '', 'EX BTW', 'INCL BTW'].forEach((text, i) => {
+    const cell = ws.getRow(row).getCell(i + 1);
+    cell.value = text;
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
+    cell.alignment = { horizontal: i >= 2 ? 'right' : 'left' };
+  });
+  row += 1;
+
+  // Writes one line: label, optional percentage in B, amount (value or formula) in C and
+  // the incl. BTW figure in D. Returns the C address.
+  const line = (label, amount, { pct, bold = false, fill, indent = 0, inclColumn = true } = {}) => {
+    const r = ws.getRow(row);
+    r.getCell(1).value = label;
+    r.getCell(1).alignment = { indent };
+    if (pct !== undefined) {
+      r.getCell(2).value = pct;
+      r.getCell(2).numFmt = PERCENT;
+    }
+    const address = `C${row}`;
+    if (amount && typeof amount === 'object') {
+      values[address] = roundCents(amount.result);
+      r.getCell(3).value = { formula: amount.formula, result: values[address] };
+    } else {
+      values[address] = roundCents(amount);
+      r.getCell(3).value = values[address];
+    }
+    r.getCell(3).numFmt = EURO;
+    if (inclColumn) {
+      r.getCell(4).value = { formula: `${address}*${VAT_FACTOR}`, result: roundCents(values[address] * VAT_FACTOR) };
+      r.getCell(4).numFmt = EURO;
+    }
+    if (bold) r.font = { bold: true };
+    if (fill) [1, 2, 3, 4].forEach((c) => { r.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill } }; });
+    row += 1;
+    return address;
+  };
+
+  const section = (label) => {
+    const cell = ws.getCell(`A${row}`);
+    cell.value = label;
+    cell.font = { bold: true, color: { argb: NAVY } };
+    row += 1;
+  };
+
+  const sumOf = (addresses) => addresses.reduce((sum, a) => sum + values[a], 0);
+  const rangeSum = (addresses) => `SUM(${addresses[0]}:${addresses[addresses.length - 1]})`;
+
+  const basePrice = line('BASISPRIJS', lines.basePrice);
+  row += 1;
+
+  section('OPTIES');
+  const optionCells = (lines.options.length ? lines.options : [{ label: 'Geen opties', amount: 0 }])
+    .map((o) => line(o.label, o.amount, { indent: 1 }));
+  row += 1;
+
+  section('ACCESSOIRES');
+  const accessoryCells = lines.accessories.map((a) => line(a.label, a.amount, { indent: 1 }));
+  row += 1;
+
+  const catalogue = line('TOTAAL CATALOGUS (basisprijs + opties)', {
+    formula: `${basePrice}+${rangeSum(optionCells)}`,
+    result: values[basePrice] + sumOf(optionCells),
+  }, { bold: true, fill: LIGHT });
+  const accessoriesTotal = { formula: rangeSum(accessoryCells), result: sumOf(accessoryCells) };
+  row += 1;
+
+  const split = dealSplit(dealType, vehicle, values[catalogue]);
+  const pctRow = (r) => `B${r}`;
+
+  const marginRow = row;
+  const margin = line(`MARGE (${split.marginPct}%)`, {
+    formula: `${catalogue}*${pctRow(marginRow)}`,
+    result: (values[catalogue] * split.marginPct) / 100,
+  }, { pct: split.marginPct / 100 });
+
+  let geely;
+  if (dealType === 'bms') {
+    const bms = line('BMS-KORTING (BMS-overzicht)', split.bmsAmount, { indent: 1 });
+    const shipInRow = row;
+    const shipIn = line(`SHIP-IN DEALER (${split.shipInPct}%)`, {
+      formula: `${catalogue}*${pctRow(shipInRow)}`,
+      result: (values[catalogue] * split.shipInPct) / 100,
+    }, { pct: split.shipInPct / 100, indent: 1 });
+    geely = line(`SUPPORT GEELY (${dealLabel})`, {
+      formula: `MAX(0,${bms}-${shipIn})`,
+      result: Math.max(0, values[bms] - values[shipIn]),
+    }, { bold: true });
+  } else if (dealType !== 'none') {
+    const shipInRow = row;
+    line(`SHIP-IN DEALER (${split.shipInPct}% van ${split.discountPct}%)`, {
+      formula: `${catalogue}*${pctRow(shipInRow)}`,
+      result: (values[catalogue] * split.shipInPct) / 100,
+    }, { pct: split.shipInPct / 100, indent: 1 });
+    const geelyRow = row;
+    geely = line(`SUPPORT GEELY (${dealLabel})`, {
+      formula: `${catalogue}*${pctRow(geelyRow)}`,
+      result: (values[catalogue] * split.geelyPct) / 100,
+    }, { pct: split.geelyPct / 100, bold: true });
+  } else {
+    geely = line('SUPPORT GEELY (geen actie)', 0, { bold: true });
+  }
+  const paars = line('SUPPORT GEELY UITZONDERINGSLIJST (PAARS)', quote.exceptionList ? EXCEPTION_LIST_EXCL_VAT : 0, { bold: true });
+  const transport = line('TRANSPORTKOST', TRANSPORT_COST_EXCL_VAT);
+  const akp = line('NETTO AKP', {
+    formula: `${catalogue}-${margin}-${geely}-${paars}+${transport}`,
+    result: values[catalogue] - values[margin] - values[geely] - values[paars] + values[transport],
+  }, { bold: true, fill: LIGHT });
+  row += 1;
+
+  const vkp = line('VKP KLANT (offerte, incl. accessoires)', roundCents(quote.subtotal));
+  const vkpWithoutAccessories = line('VKP KLANT ZONDER ACCESSOIRES', {
+    formula: `${vkp}-${accessoriesTotal.formula}`,
+    result: values[vkp] - accessoriesTotal.result,
+  });
+  line('WINST / VERLIES', {
+    formula: `${vkpWithoutAccessories}-${akp}`,
+    result: values[vkpWithoutAccessories] - values[akp],
+  }, { bold: true, fill: GREEN });
+  row += 1;
+
+  // Summary: who pays the customer's discount.
+  section('OVERZICHT KORTING');
+  line('CATALOGUSPRIJS', { formula: catalogue, result: values[catalogue] });
+  const discount = line('KORTING KLANT (totaal)', {
+    formula: `${catalogue}+${accessoriesTotal.formula}-${vkp}`,
+    result: values[catalogue] + accessoriesTotal.result - values[vkp],
+  });
+  line('SUPPORT DEALER', {
+    formula: `${discount}-${geely}-${paars}`,
+    result: values[discount] - values[geely] - values[paars],
+  });
+  line(`SUPPORT GEELY (${dealLabel})`, { formula: geely, result: values[geely] });
+  line('SUPPORT GEELY UITZONDERINGSLIJST (PAARS)', { formula: paars, result: values[paars] });
+  line('TE CLAIMEN BIJ GEELY', {
+    formula: `${geely}+${paars}`,
+    result: values[geely] + values[paars],
+  }, { bold: true, fill: YELLOW });
+
+  return workbook.xlsx.writeBuffer();
+}
+
+// ASCII-only, so the Content-Disposition header can't be rejected over an accented name.
+function sheetFilename(quote) {
+  const safe = (text) => String(text || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9.-]+/g, '_').replace(/^_+|_+$/g, '');
+  return `Berekeningsblad_${safe(formatQuoteNumber(quote))}_${safe(quote.customerName)}.xlsx`;
+}
+
+router.get('/:quoteId', requireAuth, blockPendingPasswordChange, async (req, res) => {
+  try {
+    const { quote, vehicle, items } = await loadQuoteForPdf(req.params.quoteId);
+    if (quote.isShowroom) {
+      return res.status(400).json({ error: 'Een showroomaanbieding heeft geen klant: maak een offerte op naam van de klant voor een berekeningsblad' });
+    }
+    const catalog = await allAsync('SELECT name, category FROM accessories');
+    const buffer = await buildCalculationSheet({ quote, vehicle, items, catalog });
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${sheetFilename(quote)}"`);
+    res.send(Buffer.from(buffer));
+  } catch (error) {
+    res.status(error.status || 500).json({ error: error.message });
+  }
+});
+
+export default router;

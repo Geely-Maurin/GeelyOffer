@@ -155,6 +155,10 @@ export const api = {
   async generateOrderForm(quoteId) {
     return requestPdf(`/order-form/${quoteId}`, 'Bestelbon aanmaken mislukt')
   },
+  // Berekeningsblad (Excel): what the sale earns and what can be claimed from Geely
+  async generateCalculationSheet(quoteId) {
+    return requestPdf(`/calculation-sheet/${quoteId}`, 'Berekeningsblad aanmaken mislukt')
+  },
 
   // Admin
   backupUrl() {

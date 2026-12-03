@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { api, formatPrice } from '../utils/api'
 import {
-  SINGLE_SELECT_CATEGORIES, EXCEPTION_LIST_DISCOUNT,
+  SINGLE_SELECT_CATEGORIES, EXCEPTION_LIST_DISCOUNT, isDealTypeAllowed,
 } from '../utils/constants'
 import { accessoryAppliesToVehicle, standardPaintFor } from '../utils/accessoryScope'
 import { missingCustomerFields } from '../utils/customerInfo'
@@ -34,6 +34,8 @@ function QuoteBuilder({ onQuoteCreated }) {
   const [discountValue, setDiscountValue] = useState(0)
   // Auto op uitzonderingslijst (paars): €500 incl. BTW extra korting.
   const [exceptionList, setExceptionList] = useState(false)
+  // Type verkoop (BMS-actie, fleet, ...), see DiscountInputs; 'none' until the rep picks one.
+  const [dealType, setDealType] = useState('none')
   const [pricing, setPricing] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -73,6 +75,11 @@ function QuoteBuilder({ onQuoteCreated }) {
       calculatePricing()
     }
   }, [selectedVariant, selectedAccessories, discountType, discountValue, exceptionList])
+
+  // A deal type the newly picked model or trim doesn't have (e.g. fleet on a Monjaro) is dropped.
+  useEffect(() => {
+    if (selectedVariant && !isDealTypeAllowed(dealType, selectedVariant)) setDealType('none')
+  }, [selectedVariant, dealType])
 
   // "Mandatory" accessories (the delivery pack) are ticked by default: added whenever the
   // model or trim is picked, so every new offer starts with them. The salesperson can
@@ -196,6 +203,7 @@ function QuoteBuilder({ onQuoteCreated }) {
         discountType,
         discountValue,
         exceptionList,
+        dealType,
       }
 
       await api.createQuote(quoteData)
@@ -223,6 +231,7 @@ function QuoteBuilder({ onQuoteCreated }) {
         discountType,
         discountValue,
         exceptionList,
+        dealType,
       })
       setError('')
       alert('Showroomaanbieding aangemaakt. Ze verdwijnt automatisch na 2 uur.')
@@ -434,6 +443,8 @@ function QuoteBuilder({ onQuoteCreated }) {
                   onValueChange={setDiscountValue}
                   maxFixed={pricing?.subtotalBeforeDiscount}
                   vehicle={selectedVariant}
+                  dealType={dealType}
+                  onDealTypeChange={setDealType}
                   actualTotal={pricing?.total}
                   exceptionList={exceptionList}
                   onExceptionListChange={setExceptionList}

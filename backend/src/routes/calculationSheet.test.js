@@ -1,0 +1,67 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
+import { buildCalculationSheet } from './calculationSheet.js';
+import { dealSplit, isDealTypeAllowed } from '../data/dealTypes.js';
+
+const E5_PRO = { name: 'Geely E5', model: 'PRO', power: '160 kW', bmsDiscount: 5371.90, specifications: '{}' };
+const MONJARO = { name: 'Monjaro EM-i', model: 'PRO', bmsDiscount: 3966.94, specifications: '{}' };
+
+// A €30.000 excl. BTW E5 PRO with the Delivery Pack, like the team's own example sheet.
+function e5Quote(dealType, discountExclVat, exceptionList = false) {
+  const items = [
+    { itemName: 'Metallic: Carbon Black', unitPrice: 0, quantity: 1, discountable: 1 },
+    { itemName: 'Delivery Pack', unitPrice: 949, quantity: 1, discountable: 0 },
+  ];
+  const subtotal = Math.round((30000 + 784.30 - discountExclVat - (exceptionList ? 413.22 : 0)) * 100) / 100;
+  const quote = { customerName: 'Test', sequenceNumber: 1, basePrice: 36300, subtotal, dealType, exceptionList: exceptionList ? 1 : 0 };
+  return { quote, vehicle: E5_PRO, items, catalog: [{ name: 'Metallic: Carbon Black', category: 'exterior' }] };
+}
+
+async function figures(data) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await buildCalculationSheet(data));
+  const out = {};
+  workbook.worksheets[0].eachRow((row) => {
+    const value = row.getCell(3).value;
+    out[row.getCell(1).value] = value && typeof value === 'object' ? value.result : value;
+  });
+  return out;
+}
+
+test('BMS sale on an E5 PRO matches the hand-made sheet', async () => {
+  const f = await figures(e5Quote('bms', 5371.90));
+  assert.equal(f['NETTO AKP'], 23228.10);
+  assert.equal(f['WINST / VERLIES'], 1400);
+  assert.equal(f['SUPPORT DEALER'], 600);
+  assert.equal(f['TE CLAIMEN BIJ GEELY'], 4771.90);
+});
+
+test('uitzonderingslijst (paars) is claimed from Geely on its own line', async () => {
+  const f = await figures(e5Quote('bms', 5371.90, true));
+  assert.equal(f['SUPPORT GEELY UITZONDERINGSLIJST (PAARS)'], 413.22);
+  assert.equal(f['TE CLAIMEN BIJ GEELY'], 5185.12);
+});
+
+test('fleet 1-49: Geely pays 6% of 9%, the dealer 3%', async () => {
+  const f = await figures(e5Quote('fleet_1_49', 2700));
+  assert.equal(f['TE CLAIMEN BIJ GEELY'], 1800);
+  assert.equal(f['SUPPORT DEALER'], 900);
+  assert.equal(f['WINST / VERLIES'], 1100);
+});
+
+test('a bigger own discount comes out of the dealer profit, Geely stays the same', async () => {
+  const f = await figures(e5Quote('bms', 6371.90));
+  assert.equal(f['TE CLAIMEN BIJ GEELY'], 4771.90);
+  assert.equal(f['WINST / VERLIES'], 400);
+});
+
+test('deal types follow the BMS overview per model', () => {
+  assert.equal(isDealTypeAllowed('fleet_1_49', MONJARO), false);
+  assert.equal(isDealTypeAllowed('bms', MONJARO), true);
+  assert.equal(isDealTypeAllowed('bms', { ...E5_PRO, bmsDiscount: null }), false);
+  assert.equal(dealSplit('ayvens', E5_PRO, 30000).geelyAmount, 0);
+  assert.equal(dealSplit('leaseco', { name: 'Geely E2', model: 'PRO' }, 20000).geelyAmount, 2600);
+  assert.equal(dealSplit('none', E5_PRO, 30000).marginPct, 8);
+  assert.equal(dealSplit('none', { name: 'Geely E2' }, 20000).marginPct, 6);
+});

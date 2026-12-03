@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api } from '../utils/api'
 import {
   QUOTE_STATUSES, STATUS_LABELS,
-  SINGLE_SELECT_CATEGORIES, isEuroDiscount,
+  SINGLE_SELECT_CATEGORIES, isEuroDiscount, isDealTypeAllowed,
 } from '../utils/constants'
 import { accessoriesForVehicle, standardPaintFor } from '../utils/accessoryScope'
 import { missingCustomerFields } from '../utils/customerInfo'
@@ -29,6 +29,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
   const [discountType, setDiscountType] = useState('percentage')
   const [discountValue, setDiscountValue] = useState(0)
   const [exceptionList, setExceptionList] = useState(false)
+  const [dealType, setDealType] = useState('none')
   const [status, setStatus] = useState('draft')
   const [customerInfo, setCustomerInfo] = useState({
     customerName: '', customerEmail: '', customerPhone: '',
@@ -107,6 +108,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
         setDiscountType(loadedDiscountType)
         setDiscountValue(loadedDiscountValue)
         setExceptionList(!!quote.exceptionList)
+        setDealType(quote.dealType || 'none')
         setStatus(quote.status || 'draft')
         setOriginalStatus(quote.status || 'draft')
         setCustomerInfo({
@@ -156,6 +158,11 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
     return () => { cancelled = true }
   }, [vehicle, selectedAccessories, discountType, discountValue, exceptionList])
 
+  // A deal type the trim no longer has (e.g. its BMS action was removed in Beheer) is dropped.
+  useEffect(() => {
+    if (vehicle && !isDealTypeAllowed(dealType, vehicle)) setDealType('none')
+  }, [vehicle, dealType])
+
   // Same reasoning as QuoteBuilder.jsx: every quote carries an exterior-colour line, so
   // the free "Standaardkleur: Wit" (€0) stands in whenever the exterior category is empty
   // — a quote that predates this feature, or the rep clearing a paid colour. Picking a
@@ -185,6 +192,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
         discountType,
         discountValue,
         exceptionList,
+        dealType,
         accessories: selectedAccessories,
         status,
       })
@@ -261,6 +269,8 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
                   onValueChange={setDiscountValue}
                   maxFixed={pricing?.subtotalBeforeDiscount}
                   vehicle={vehicle}
+                  dealType={dealType}
+                  onDealTypeChange={setDealType}
                   actualTotal={pricing?.total}
                   exceptionList={exceptionList}
                   onExceptionListChange={setExceptionList}

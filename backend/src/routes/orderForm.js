@@ -312,7 +312,8 @@ const fill = (weight = 1) => ({ weight });
 
 // ------------------------------------------------------------------ quote → document data
 
-function classifyItems(items, categoryByName) {
+// Also used by the berekeningsblad (routes/calculationSheet.js).
+export function classifyItems(items, categoryByName) {
   let color = null;
   let upholstery = null;
   let deliveryPack = null;

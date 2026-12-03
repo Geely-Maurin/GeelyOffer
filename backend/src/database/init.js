@@ -932,6 +932,9 @@ export function initializeDatabase() {
     // 1 = auto op uitzonderingslijst (paars): EXCEPTION_LIST_DISCOUNT extra off, on top of
     // the discount above — see calculatePricing in utils/pricing.js.
     addColumnIfMissing(database, 'quotes', 'exceptionList', 'INTEGER DEFAULT 0');
+    // Type verkoop (BMS-actie, fleet, leasemaatschappij, ...), see data/dealTypes.js: decides
+    // what Geely pays of the discount on the berekeningsblad. Existing quotes: 'none'.
+    addColumnIfMissing(database, 'quotes', 'dealType', "TEXT DEFAULT 'none'");
     // Legacy column from the dropped discount-approval workflow (salespeople may now give
     // any discount without a manager's sign-off). Kept so old rows stay readable; every
     // quote is released from any pending/rejected state it was left in.

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DISCOUNT_TYPES, DISCOUNT_TYPE_LABELS, EXCEPTION_LIST_DISCOUNT } from '../utils/constants'
+import { DISCOUNT_TYPES, DISCOUNT_TYPE_LABELS, EXCEPTION_LIST_DISCOUNT, DEAL_TYPE_LABELS, dealTypeOptions, dealTypePercentage } from '../utils/constants'
 import { exclVat, inclVat, roundCents, formatPrice } from '../utils/api'
 
 // The trim's BMS-korting (vehicles.bmsDiscount, excl. BTW) as the incl.-BTW amount the
@@ -23,8 +23,11 @@ export function bmsDiscountIncl(vehicle) {
 // While a field has focus it shows exactly what the rep is typing (a draft string), so it
 // isn't reformatted under their cursor; on blur it snaps to the stored, rounded value.
 //
-// `vehicle` is the chosen trim: when it has a BMS-korting, a button fills the fixed
-// discount with it in one click. The rep can still type any other amount instead.
+// `dealType` is the type verkoop (BMS-actie, fleet, leasemaatschappij, Ayvens, or none),
+// limited to what the chosen trim (`vehicle`) allows. Picking one fills in its discount:
+// the trim's BMS amount as a fixed discount, or the fleet/lease percentage. The rep can
+// still type another amount or a nettoprijs after that; the deal type stays, because the
+// berekeningsblad uses it to know what Geely pays.
 //
 // type 'net' (nettoprijs) uses the same incl./excl. pair, but for the end price: the rep
 // types what the customer pays and the backend works out the discount (no other discount
@@ -34,7 +37,7 @@ export function bmsDiscountIncl(vehicle) {
 // `exceptionList` is the "Auto op uitzonderingslijst (paars)" checkbox: €500 incl. BTW extra
 // on top of whichever discount is entered (for a net price: the total ends €500 below it).
 // `exceptionListDiscount` is what the pricing actually took off for it.
-export default function DiscountInputs({ type, value, onTypeChange, onValueChange, maxFixed, vehicle, actualTotal, exceptionList = false, onExceptionListChange, exceptionListDiscount = 0, idPrefix = 'discount' }) {
+export default function DiscountInputs({ type, value, onTypeChange, onValueChange, maxFixed, vehicle, dealType = 'none', onDealTypeChange, actualTotal, exceptionList = false, onExceptionListChange, exceptionListDiscount = 0, idPrefix = 'discount' }) {
   const [editing, setEditing] = useState(null) // 'incl' | 'excl' | null
   const [draft, setDraft] = useState('')
 
@@ -67,19 +70,35 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
   }
 
   const bmsIncl = bmsDiscountIncl(vehicle)
-  const bmsApplied = bmsIncl > 0 && type === 'fixed' && value === clampFixedIncl(bmsIncl)
-  const bmsButton = bmsIncl > 0 && (
-    <div className="bms-discount">
-      <button
-        type="button"
-        className={`btn ${bmsApplied ? 'btn-primary' : 'btn-outline'}`}
-        onClick={() => { setEditing(null); onTypeChange('fixed'); onValueChange(clampFixedIncl(bmsIncl)) }}
-      >
-        {bmsApplied ? '✓ BMS-korting toegepast' : 'BMS-korting toepassen'}
-      </button>
-      <span className="bms-discount-amount">
-        {formatPrice(Number(vehicle.bmsDiscount))} excl. BTW · {formatPrice(bmsIncl)} incl. BTW
-      </span>
+  const dealOptionLabel = (t) => {
+    if (t === 'bms') return `${DEAL_TYPE_LABELS.bms} (${formatPrice(Number(vehicle.bmsDiscount))} excl. BTW · ${formatPrice(bmsIncl)} incl. BTW)`
+    const pct = dealTypePercentage(t, vehicle)
+    return pct !== null ? `${DEAL_TYPE_LABELS[t]} (${pct}%)` : DEAL_TYPE_LABELS[t]
+  }
+  const applyDeal = (t) => {
+    setEditing(null)
+    onDealTypeChange(t)
+    if (t === 'bms') {
+      onTypeChange('fixed')
+      onValueChange(clampFixedIncl(bmsIncl))
+    } else if (dealTypePercentage(t, vehicle) !== null) {
+      onTypeChange('percentage')
+      onValueChange(dealTypePercentage(t, vehicle))
+    }
+  }
+  const dealSelect = onDealTypeChange && (
+    <div className="form-group">
+      <label htmlFor={`${idPrefix}-deal`}>Type verkoop</label>
+      <select id={`${idPrefix}-deal`} value={dealType} onChange={(e) => applyDeal(e.target.value)}>
+        {dealTypeOptions(vehicle).map((t) => (
+          <option key={t} value={t}>{dealOptionLabel(t)}</option>
+        ))}
+      </select>
+      <div className="discount-hint">
+        {dealType === 'none'
+          ? 'Kies het type verkoop: de korting wordt ingevuld en het berekeningsblad weet wat Geely terugbetaalt.'
+          : 'De korting is ingevuld volgens het BMS-overzicht. Je kan ze nog aanpassen of een nettoprijs invullen.'}
+      </div>
     </div>
   )
 
@@ -119,7 +138,7 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
   if (type === 'percentage') {
     return (
       <>
-      {bmsButton}
+      {dealSelect}
       <div className="form-row">
         {typeSelect}
         <div className="form-group" style={{ maxWidth: '220px' }}>
@@ -149,7 +168,7 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
   // BTW fields always sit side by side (the form-row grid has two columns).
   return (
     <>
-      {bmsButton}
+      {dealSelect}
       {typeSelect}
       <div className="form-row">
         <div className="form-group">
