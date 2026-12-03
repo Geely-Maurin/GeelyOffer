@@ -76,6 +76,13 @@ export const api = {
   },
 
   // Vehicles
+  // Stock list link: is it set up, and the Geely cars whose chassis number ends in `suffix`
+  async stockLinkStatus() {
+    return request('/stock-lookup/status')
+  },
+  async lookupStockCar(suffix) {
+    return request(`/stock-lookup/${encodeURIComponent(suffix)}`)
+  },
   async getVehicles(includeInactive = false) {
     return request(`/vehicles${includeInactive ? '?all=true' : ''}`)
   },

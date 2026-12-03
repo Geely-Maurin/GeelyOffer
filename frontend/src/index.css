@@ -1313,3 +1313,69 @@ textarea {
   color: var(--muted);
   margin-top: -4px;
 }
+
+/* "Wagen uit de stocklijst" lookup in step 1 (StockLookup.jsx) */
+.stock-lookup {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  background: #fff;
+}
+
+.stock-lookup--linked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.stock-lookup-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.stock-lookup-form .form-group {
+  flex: 1;
+  max-width: 360px;
+}
+
+.stock-lookup-results {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.stock-lookup-result {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  cursor: pointer;
+}
+
+.stock-lookup-result:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.stock-lookup-result:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.stock-lookup-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+}

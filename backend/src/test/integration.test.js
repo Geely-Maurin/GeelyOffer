@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
+import http from 'node:http';
+import ExcelJS from 'exceljs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SERVER_ENTRY = path.join(__dirname, '../server.js');
@@ -15,6 +17,15 @@ const ADMIN_PASSWORD = 'IntegrationTest123!';
 
 let serverProcess;
 let tempDbPath;
+
+// A stand-in for the stock list app's offer link (stocklijst-ford-unicars,
+// routes/offerLink.js): one unsold E2 demo, behind the shared key.
+const STOCK_PORT = 5097;
+const STOCK_KEY = 'integration-stock-key';
+const STOCK_CARS = [
+  { vin: 'LB3EH20F2TX000792', geelyGroup: 'demo', model: 'E2', version: 'ULTRA', color: 'NEBULA BEIGE', interior: 'HORIZON GRAY', location: 'Brugge', status: 'available', netPrice: 20057.7, vkp: 25790 },
+];
+let stockServer;
 
 async function waitForServer(timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
@@ -31,6 +42,16 @@ async function waitForServer(timeoutMs = 15000) {
 }
 
 before(async () => {
+  stockServer = http.createServer((req, res) => {
+    const match = /^\/api\/offer-link\/geely\/vin\/([A-Za-z0-9]+)$/.exec(req.url);
+    if (req.headers.authorization !== `Bearer ${STOCK_KEY}`) { res.writeHead(401).end('{}'); return; }
+    if (!match) { res.writeHead(404).end('{}'); return; }
+    const suffix = match[1].toUpperCase();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ cars: STOCK_CARS.filter((c) => c.vin.endsWith(suffix)) }));
+  });
+  await new Promise((resolve) => stockServer.listen(STOCK_PORT, resolve));
+
   tempDbPath = path.join(os.tmpdir(), `geely-test-${Date.now()}.db`);
   serverProcess = spawn(process.execPath, [SERVER_ENTRY], {
     env: {
@@ -42,6 +63,8 @@ before(async () => {
       ADMIN_PASSWORD,
       ADMIN_NAME: 'Integration Admin',
       NODE_ENV: 'development', // avoids the production JWT_SECRET fail-fast/static-file serving paths
+      STOCK_APP_URL: `http://127.0.0.1:${STOCK_PORT}`,
+      STOCK_APP_KEY: STOCK_KEY,
     },
     stdio: 'ignore',
   });
@@ -57,6 +80,7 @@ after(async () => {
     // too early silently fails to remove the file.
     await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 3000))]);
   }
+  if (stockServer) await new Promise((resolve) => stockServer.close(resolve));
   for (const suffix of ['', '-journal', '-wal', '-shm']) {
     try { fs.unlinkSync(tempDbPath + suffix); } catch { /* fine if it never existed */ }
   }
@@ -291,6 +315,61 @@ describe('server integration', () => {
       const res = await fetch(`${BASE_URL}/api/${path}/${quote.id}`, { headers: { Cookie: cookie } });
       assert.equal(res.status, 200, path);
     }
+  });
+
+  test('a stock-list car is found by its last 5 characters, and its purchase price lands on the berekeningsblad', async () => {
+    const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const cookie = extractCookie(loginRes);
+
+    const status = await (await fetch(`${BASE_URL}/api/stock-lookup/status`, { headers: { Cookie: cookie } })).json();
+    assert.equal(status.configured, true);
+    assert.equal((await fetch(`${BASE_URL}/api/stock-lookup/123`, { headers: { Cookie: cookie } })).status, 400);
+
+    const { cars } = await (await fetch(`${BASE_URL}/api/stock-lookup/00792`, { headers: { Cookie: cookie } })).json();
+    assert.equal(cars.length, 1);
+    const car = cars[0];
+    assert.equal(car.vehicleId, 'geely-e2-ultra');
+    assert.equal(car.colorAccessoryId, 'e2-paint-nebula-beige');
+    assert.equal(car.interiorAccessoryId, null, 'Horizon Gray is the standard upholstery');
+    assert.deepEqual(car.unmatched, []);
+    assert.equal(car.vkp, 25790);
+    assert.equal(car.netPrice, undefined, 'the purchase price stays on the server');
+
+    const createRes = await fetch(`${BASE_URL}/api/quotes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customerName: 'Stock Klant',
+        selectedVehicleId: car.vehicleId,
+        configuration: { vehicleName: 'Geely E2', vehicleModel: 'ULTRA' },
+        accessories: [{ id: car.colorAccessoryId, quantity: 1 }],
+        isUsed: true,
+        discountType: 'net',
+        discountValue: car.vkp,
+        usedMileage: 3200,
+        usedFirstRegistration: '2026-02-01',
+        stockVin: car.vin,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const quote = await createRes.json();
+    const saved = await (await fetch(`${BASE_URL}/api/quotes/${quote.id}`, { headers: { Cookie: cookie } })).json();
+    assert.equal(saved.stockVin, 'LB3EH20F2TX000792');
+    assert.equal(saved.stockPurchasePrice, 20057.7);
+    assert.equal(saved.totalPrice, 25790);
+
+    const sheetRes = await fetch(`${BASE_URL}/api/calculation-sheet/${quote.id}`, { headers: { Cookie: cookie } });
+    assert.equal(sheetRes.status, 200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(Buffer.from(await sheetRes.arrayBuffer()));
+    const byLabel = {};
+    workbook.worksheets[0].eachRow((row) => { byLabel[row.getCell(1).value] = row; });
+    assert.equal(byLabel['BESTELBONNUMMER / CHASSISNR'].getCell(2).value, 'LB3EH20F2TX000792');
+    assert.equal(byLabel['NETTO AANKOOPPRIJS (stocklijst)'].getCell(3).value, 20057.7);
   });
 
   test('an auto op uitzonderingslijst gets €500 extra off, kept on edit and on duplicate', async () => {

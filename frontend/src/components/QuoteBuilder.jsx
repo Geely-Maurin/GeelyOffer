@@ -12,6 +12,7 @@ import AccessoriesSelector from './AccessoriesSelector'
 import PricingSummary from './PricingSummary'
 import DiscountInputs, { bmsDiscountIncl } from './DiscountInputs'
 import UsedCarFields, { usedCarComplete, usedCarPayload } from './UsedCarFields'
+import StockLookup from './StockLookup'
 import CustomerForm from './CustomerForm'
 import TradeInForm from './TradeInForm'
 import MissingCustomerInfoModal from './MissingCustomerInfoModal'
@@ -72,6 +73,28 @@ function QuoteBuilder({ onQuoteCreated }) {
   const [isUsed, setIsUsed] = useState(false)
   const [usedCar, setUsedCar] = useState({ usedMileage: '', usedFirstRegistration: '' })
   const defaultDiscountType = isUsed ? 'net' : 'fixed'
+  // A car picked from the stock list by its chassis number (StockLookup), or null.
+  const [stockCar, setStockCar] = useState(null)
+
+  // Fills in the picked stock car: model, version, colour and interior (the mandatory
+  // accessories and standard colour follow from the effects above), and for a tweedehands
+  // wagen its VKP as nettoprijs. Everything stays editable.
+  const pickStockCar = (car) => {
+    const vehicle = vehicles.find((v) => v.id === car.vehicleId)
+    if (!vehicle) return
+    setSelectedModel(vehicle.name)
+    setSelectedVariant(vehicle)
+    setSelectedAccessories([car.colorAccessoryId, car.interiorAccessoryId]
+      .map((id) => id && accessories.find((a) => a.id === id))
+      .filter(Boolean))
+    setDealType('none')
+    setExceptionList(false)
+    setDiscountType(isUsed ? 'net' : 'fixed')
+    setDiscountValue(isUsed && car.vkp ? car.vkp : 0)
+    setPricing(null)
+    setStockCar(car)
+    setStep(isUsed ? 2 : 3)
+  }
   useEffect(() => {
     loadData()
   }, [])
@@ -211,6 +234,7 @@ function QuoteBuilder({ onQuoteCreated }) {
         exceptionList,
         dealType,
         ...(isUsed ? { isUsed: true, ...usedCarPayload(usedCar) } : {}),
+        ...(stockCar ? { stockVin: stockCar.vin } : {}),
       }
 
       await api.createQuote(quoteData)
@@ -257,6 +281,7 @@ function QuoteBuilder({ onQuoteCreated }) {
     if (nextMode === mode) return
     setIsShowroom(nextMode === 'showroom')
     setIsUsed(nextMode === 'used')
+    setStockCar(null)
     setUsedCar({ usedMileage: '', usedFirstRegistration: '' })
     setStep(1)
     setSelectedModel(null)
@@ -357,10 +382,14 @@ function QuoteBuilder({ onQuoteCreated }) {
               <div className="card">
                 <div className="section-kicker">Stap 1</div>
                 <h2 className="section-title">Kies je model</h2>
+                {!isShowroom && (
+                  <StockLookup linked={stockCar} onPick={pickStockCar} onUnlink={() => setStockCar(null)} />
+                )}
                 <VehicleSelector
                   vehicles={vehicles}
                   selectedModel={selectedModel}
                   onSelect={(model) => {
+                    setStockCar(null)
                     setSelectedModel(model)
                     setSelectedVariant(null)
                     setSelectedAccessories([])
@@ -401,6 +430,7 @@ function QuoteBuilder({ onQuoteCreated }) {
                     if (discountType === 'fixed' && discountValue > 0 && discountValue === bmsDiscountIncl(selectedVariant)) {
                       setDiscountValue(bmsDiscountIncl(variant))
                     }
+                    if (stockCar && variant.id !== stockCar.vehicleId) setStockCar(null)
                     setSelectedVariant(variant)
                   }}
                 />

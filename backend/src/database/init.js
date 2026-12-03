@@ -941,6 +941,11 @@ export function initializeDatabase() {
     addColumnIfMissing(database, 'quotes', 'isUsed', 'BOOLEAN DEFAULT 0');
     addColumnIfMissing(database, 'quotes', 'usedMileage', 'INTEGER');
     addColumnIfMissing(database, 'quotes', 'usedFirstRegistration', 'TEXT');
+    // A car picked from the stock list by its chassis number (utils/stockLink.js): the full
+    // chassis number, and the stock list's net purchase price excl. BTW at that moment, both
+    // filled in on the berekeningsblad.
+    addColumnIfMissing(database, 'quotes', 'stockVin', 'TEXT');
+    addColumnIfMissing(database, 'quotes', 'stockPurchasePrice', 'REAL');
     // Legacy column from the dropped discount-approval workflow (salespeople may now give
     // any discount without a manager's sign-off). Kept so old rows stay readable; every
     // quote is released from any pending/rejected state it was left in.

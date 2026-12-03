@@ -34,6 +34,8 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
   // Tweedehands wagen: km-stand and 1ste inschrijving; only a nettoprijs as discount.
   const [isUsed, setIsUsed] = useState(false)
   const [usedCar, setUsedCar] = useState({ usedMileage: '', usedFirstRegistration: '' })
+  // Chassis number of the stock-list car this offer was made for (read-only here).
+  const [stockVin, setStockVin] = useState(null)
   const [status, setStatus] = useState('draft')
   const [customerInfo, setCustomerInfo] = useState({
     customerName: '', customerEmail: '', customerPhone: '',
@@ -114,6 +116,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
         setExceptionList(!!quote.exceptionList)
         setDealType(quote.dealType || 'none')
         setIsUsed(!!quote.isUsed)
+        setStockVin(quote.stockVin || null)
         setUsedCar({
           usedMileage: quote.usedMileage != null ? String(quote.usedMileage) : '',
           usedFirstRegistration: quote.usedFirstRegistration || '',
@@ -252,6 +255,12 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
             <div className="modal-main">
               <h3 className="section-title" style={{ fontSize: '1.1rem' }}>Klantgegevens</h3>
               <CustomerForm customerInfo={customerInfo} onChange={setCustomerInfo} excludeId={quoteId} />
+
+              {stockVin && (
+                <div className="discount-hint" style={{ marginTop: '16px' }}>
+                  Wagen uit de stocklijst: <strong>{stockVin}</strong>
+                </div>
+              )}
 
               {isUsed && (
                 <>

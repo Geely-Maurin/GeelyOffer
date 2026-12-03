@@ -158,7 +158,8 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
     info('1STE INSCHRIJVING', formatDate(quote.usedFirstRegistration));
   }
   info('TYPE VERKOOP', dealLabel);
-  info('BESTELBONNUMMER / CHASSISNR', '', { highlight: true });
+  // Filled in when the offer was made for a car picked from the stock list; still editable.
+  info('BESTELBONNUMMER / CHASSISNR', quote.stockVin || '', { highlight: true });
   row += 1;
 
   // Column headers
@@ -211,16 +212,19 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
   const rangeSum = (addresses) => `SUM(${addresses[0]}:${addresses[addresses.length - 1]})`;
 
   if (isUsed) {
-    const purchase = line('NETTO AANKOOPPRIJS (in te vullen)', 0, { bold: true });
-    ws.getCell(purchase).value = null;
+    // The stock list's net purchase price when the car was picked from it, else typed in.
+    const knownPurchase = Number(quote.stockPurchasePrice) > 0 ? roundCents(Number(quote.stockPurchasePrice)) : null;
+    const purchase = line(knownPurchase ? 'NETTO AANKOOPPRIJS (stocklijst)' : 'NETTO AANKOOPPRIJS (in te vullen)', knownPurchase || 0, { bold: true });
+    if (!knownPurchase) ws.getCell(purchase).value = null;
     markInput(ws.getCell(purchase));
     const vkp = line('VKP KLANT (offerte)', roundCents(quote.subtotal));
     const marginRow = row;
+    const marginResult = values[vkp] - (knownPurchase || 0);
     line('WINSTMARGE', {
       formula: `${vkp}-N(${purchase})`,
-      result: values[vkp],
+      result: marginResult,
     }, { bold: true, fill: GREEN });
-    ws.getCell(`B${marginRow}`).value = { formula: `IF(${vkp}=0,0,C${marginRow}/${vkp})`, result: 1 };
+    ws.getCell(`B${marginRow}`).value = { formula: `IF(${vkp}=0,0,C${marginRow}/${vkp})`, result: values[vkp] ? marginResult / values[vkp] : 0 };
     ws.getCell(`B${marginRow}`).numFmt = PERCENT;
     // Locked so only the aankoopprijs and chassis number can be typed; no password, so a
     // manager can still unprotect it in Excel (Controleren → Beveiliging blad opheffen).

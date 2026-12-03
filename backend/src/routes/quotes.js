@@ -10,6 +10,7 @@ import { logAudit } from '../utils/auditLog.js';
 import { PDF, resolveLang } from '../i18n/translate.js';
 import { formatQuoteNumber } from '../utils/quoteNumber.js';
 import { DEAL_TYPES, isDealTypeAllowed } from '../data/dealTypes.js';
+import { stockPurchasePrice } from '../utils/stockLink.js';
 
 // Next 0-based offer number — assigned once, at creation, from the current max. Not
 // wrapped in a transaction: at this app's scale (a handful of reps, SQLite has a single
@@ -57,6 +58,25 @@ function usedCarError(mileage, firstRegistration) {
     return 'De datum van 1ste inschrijving kan niet in de toekomst liggen';
   }
   return null;
+}
+
+// A chassis number picked from the stock list: 11 to 17 letters and digits, or empty.
+function normalizeStockVin(vin) {
+  const v = String(vin || '').replace(/\s+/g, '').toUpperCase();
+  return /^[A-Z0-9]{11,17}$/.test(v) ? v : null;
+}
+
+// Stores the stock car an offer was made for, with the stock list's purchase price (looked
+// up here, never taken from the browser). Clears both when the vin is empty.
+async function saveStockCar(quoteId, vin, previous = {}) {
+  const stockVin = normalizeStockVin(vin);
+  if (!stockVin) {
+    await runAsync('UPDATE quotes SET stockVin = NULL, stockPurchasePrice = NULL WHERE id = ?', [quoteId]);
+    return;
+  }
+  if (stockVin === previous.stockVin && previous.stockPurchasePrice != null) return;
+  const price = await stockPurchasePrice(stockVin);
+  await runAsync('UPDATE quotes SET stockVin = ?, stockPurchasePrice = ? WHERE id = ?', [stockVin, price, quoteId]);
 }
 
 // A tweedehands wagen only takes a nettoprijs: no other discount type, deal type or paars.
@@ -675,6 +695,9 @@ router.post('/', async (req, res) => {
     if (isUsed) {
       await runAsync('UPDATE quotes SET isUsed = 1, usedMileage = ?, usedFirstRegistration = ? WHERE id = ?', [usedMileage, usedFirstRegistration, id]);
     }
+    if (!isShowroom && req.body.stockVin) {
+      await saveStockCar(id, req.body.stockVin);
+    }
 
     // Add accessories as quote items
     for (const acc of resolvedAccessories) {
@@ -1009,6 +1032,9 @@ router.put('/:id', async (req, res) => {
 
     if (quote.isUsed) {
       await runAsync('UPDATE quotes SET usedMileage = ?, usedFirstRegistration = ? WHERE id = ?', [resolvedUsedMileage, resolvedUsedFirstRegistration, quoteId]);
+    }
+    if (req.body.stockVin !== undefined) {
+      await saveStockCar(quoteId, req.body.stockVin, quote);
     }
 
     // Update quote items if accessories provided
