@@ -119,6 +119,8 @@ export const PDF = {
     kickerPrefix: 'OFFERTE',
     personalQuoteFor: 'Persoonlijke offerte voor',
     rangeLabel: 'Actieradius',
+    usedBadge: 'Tweedehands',
+    firstRegistrationLabel: '1ste inschrijving',
     priceExclVat: 'PRIJS EXCL. BTW',
     vat21: 'BTW (21%)',
     totalInclVatBar: 'TOTAALPRIJS INCL. BTW',
@@ -179,6 +181,8 @@ export const PDF = {
     kickerPrefix: 'DEVIS',
     personalQuoteFor: 'Devis personnalisé pour',
     rangeLabel: 'Autonomie',
+    usedBadge: 'Occasion',
+    firstRegistrationLabel: '1re immatriculation',
     priceExclVat: 'PRIX HORS TVA',
     vat21: 'TVA (21 %)',
     totalInclVatBar: 'PRIX TOTAL TVA INCL.',
@@ -249,3 +253,17 @@ export const EMAIL = {
     signOff: 'Cordialement,',
   },
 };
+
+// Tweedehands wagen: "Tweedehands", "1ste inschrijving 14/03/2019", "45.000 km" in the
+// quote's language, for the offer cover and the bestelbon. Empty for a new car.
+export function usedCarLines(quote, lang) {
+  if (!quote.isUsed) return [];
+  const T = PDF[lang] || PDF.nl;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(quote.usedFirstRegistration || ''));
+  return [
+    T.usedBadge,
+    match ? `${T.firstRegistrationLabel} ${match[3]}/${match[2]}/${match[1]}` : null,
+    // fr-BE groups with a narrow no-break space; a plain space prints the same in every font.
+    quote.usedMileage != null ? `${Number(quote.usedMileage).toLocaleString(LOCALE[lang] || 'nl-BE').replace(/\s/g, ' ')} km` : null,
+  ].filter(Boolean);
+}

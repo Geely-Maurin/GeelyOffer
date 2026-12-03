@@ -240,6 +240,59 @@ describe('server integration', () => {
     assert.equal(pdfRes.status, 200);
   });
 
+  test('a tweedehands wagen needs km-stand and 1ste inschrijving, takes only a nettoprijs, and gets its documents', async () => {
+    const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const cookie = extractCookie(loginRes);
+    const create = (body) => fetch(`${BASE_URL}/api/quotes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customerName: 'Occasie Klant',
+        selectedVehicleId: 'monjaro-emi-ultra',
+        configuration: { vehicleName: 'Monjaro EM-i', vehicleModel: 'ULTRA' },
+        accessories: [],
+        isUsed: true,
+        discountType: 'net',
+        discountValue: 35000,
+        usedMileage: 45000,
+        usedFirstRegistration: '2024-03-14',
+        ...body,
+      }),
+    });
+
+    assert.equal((await create({ usedMileage: undefined })).status, 400);
+    assert.equal((await create({ usedFirstRegistration: '2999-01-01' })).status, 400);
+    assert.equal((await create({ discountType: 'fixed', discountValue: 1000 })).status, 400);
+    assert.equal((await create({ exceptionList: true })).status, 400);
+
+    const createRes = await create({});
+    assert.equal(createRes.status, 201);
+    const quote = await createRes.json();
+    assert.equal(quote.isUsed, 1);
+    assert.equal(quote.usedMileage, 45000);
+    assert.equal(quote.usedFirstRegistration, '2024-03-14');
+    assert.equal(quote.totalPrice, 35000);
+
+    const updateRes = await fetch(`${BASE_URL}/api/quotes/${quote.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ usedMileage: 46000, discountValue: 34000 }),
+    });
+    assert.equal(updateRes.status, 200);
+    const updated = await updateRes.json();
+    assert.equal(updated.usedMileage, 46000);
+    assert.equal(updated.totalPrice, 34000);
+
+    for (const path of ['pdf', 'order-form', 'calculation-sheet']) {
+      const res = await fetch(`${BASE_URL}/api/${path}/${quote.id}`, { headers: { Cookie: cookie } });
+      assert.equal(res.status, 200, path);
+    }
+  });
+
   test('an auto op uitzonderingslijst gets €500 extra off, kept on edit and on duplicate', async () => {
     const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',

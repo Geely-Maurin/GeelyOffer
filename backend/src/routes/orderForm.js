@@ -7,7 +7,7 @@ import { formatQuoteNumber } from '../utils/quoteNumber.js';
 import { loadQuoteForPdf, registerFonts, resolveExteriorImagePath, LOGO_PATH, LOGO_ASPECT, SELLER_COMPANY } from './pdf.js';
 import { ORDER_FORM_TEXT_NL, STANDARD_UPHOLSTERY } from '../data/orderFormText.js';
 import { ORDER_FORM_TEXT_FR } from '../data/orderFormText.fr.js';
-import { LOCALE, resolveLang, translateAccessoryName, translateFuel, powerUnit, DELIVERY_PACK_NAME, deliveryPackContents } from '../i18n/translate.js';
+import { LOCALE, resolveLang, translateAccessoryName, translateFuel, powerUnit, DELIVERY_PACK_NAME, deliveryPackContents, usedCarLines } from '../i18n/translate.js';
 
 // The bestelbon: the dealership's paper order form (contract) for a quote the customer
 // has said yes to — same branch letterhead, model/options/totals/trade-in blocks and full
@@ -486,9 +486,11 @@ function drawCustomerCard(doc, flow, { quote, t }) {
   flow.y += height + 16;
 }
 
-function drawModelCard(doc, flow, { vehicle, items, t, lang }) {
+function drawModelCard(doc, flow, { quote, vehicle, items, t, lang }) {
   const padding = 16;
-  const height = 100;
+  // A tweedehands wagen gets a fourth line: "Tweedehands - 1ste inschrijving ... - ... km".
+  const usedLine = usedCarLines(quote, lang).join(' - ');
+  const height = usedLine ? 115 : 100;
   const [title, drivetrain, figures] = modelLines(vehicle, t, lang);
   flow.ensure(height);
   const top = flow.y;
@@ -497,6 +499,7 @@ function drawModelCard(doc, flow, { vehicle, items, t, lang }) {
   put(doc, title, PAGE_LEFT + padding, top + 38, { font: 'Inter-Bold', size: 15, color: INK });
   put(doc, drivetrain, PAGE_LEFT + padding, top + 61, { size: 9, color: BODY });
   if (figures) put(doc, figures, PAGE_LEFT + padding, top + 76, { size: 9, color: BODY });
+  if (usedLine) put(doc, usedLine, PAGE_LEFT + padding, top + 91, { font: 'Inter-SemiBold', size: 9, color: NAVY });
 
   // Photo in the ordered colour (same choice as the offer's cover), right-aligned.
   const imagePath = resolveExteriorImagePath(vehicle, items);
@@ -910,10 +913,34 @@ function renderBlocks(doc, flow, blocks, { size, special, transform = (text) => 
 
 // ------------------------------------------------------------------ document
 
+// The bestelbon text for a tweedehands wagen: the language's USED_CAR_TEXT applied to the
+// warranty and general conditions (see data/orderFormText.js). A new car's text is untouched.
+export function usedCarText(t, quote, lang) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(quote.usedFirstRegistration || ''));
+  const ctx = {
+    firstRegistration: match ? `${match[3]}/${match[2]}/${match[1]}` : '……………',
+    mileage: quote.usedMileage != null
+      ? `${String(Math.round(quote.usedMileage)).replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'fr' ? ' ' : '.')} km`
+      : '……………',
+  };
+  const { replace, remove } = t.usedCar;
+  const fix = (text) => replace.reduce((s, [from, to]) => s.split(from).join(to(ctx)), text);
+  const keep = (text) => !remove.some((r) => text.includes(r));
+  const mapBlocks = (blocks) => blocks
+    .filter((b) => b.type !== 'p' || keep(b.text))
+    .map((b) => {
+      if (b.type === 'p' || b.type === 'h1' || b.type === 'h2') return { ...b, text: fix(b.text) };
+      if (b.type === 'numbered' || b.type === 'bullets') return { ...b, items: b.items.filter(keep).map(fix) };
+      if (b.type === 'box') return { ...b, paragraphs: b.paragraphs.filter(keep).map(fix) };
+      return b;
+    });
+  return { ...t, warrantyAndTerms: mapBlocks(t.warrantyAndTerms), generalConditions: mapBlocks(t.generalConditions) };
+}
+
 function renderOrderForm(doc, { quote, vehicle, items, branch, catalog }) {
   registerFonts(doc);
   const lang = resolveLang(quote.language);
-  const t = ORDER_FORM_TEXT[lang];
+  const t = quote.isUsed ? usedCarText(ORDER_FORM_TEXT[lang], quote, lang) : ORDER_FORM_TEXT[lang];
   const { labels } = t;
   const categoryByName = new Map();
   catalog.forEach((acc) => { if (!categoryByName.has(acc.name)) categoryByName.set(acc.name, acc.category); });
@@ -930,7 +957,7 @@ function renderOrderForm(doc, { quote, vehicle, items, branch, catalog }) {
 
   drawPartyCards(doc, flow, { seller, quote, t });
   drawCustomerCard(doc, flow, { quote, t });
-  drawModelCard(doc, flow, { vehicle, items, t, lang });
+  drawModelCard(doc, flow, { quote, vehicle, items, t, lang });
   drawOptionsTable(doc, flow, { quote, vehicle, classified, t, lang });
   drawNotesCard(doc, flow, { quote, t });
   drawTotalsCard(doc, flow, { quote, t });

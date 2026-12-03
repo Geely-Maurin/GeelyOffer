@@ -319,7 +319,12 @@ function QuoteList() {
                         <div style={{ fontWeight: 700 }}>{quote.customerName}</div>
                       )}
                     </td>
-                    <td>{quote.configuration?.vehicleName} {quote.configuration?.vehicleModel}</td>
+                    <td>
+                      {quote.configuration?.vehicleName} {quote.configuration?.vehicleModel}
+                      {!!quote.isUsed && (
+                        <div style={{ marginTop: '4px' }}><span className="badge draft">Tweedehands</span></div>
+                      )}
+                    </td>
                     <td style={{ fontWeight: 800, color: '#122d4f' }}>{formatPrice(quote.totalPrice)}</td>
                     <td>
                       <span className={`badge ${quote.status}`}>{STATUS_LABELS[quote.status] || quote.status}</span>

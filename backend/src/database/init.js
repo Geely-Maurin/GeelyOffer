@@ -935,6 +935,12 @@ export function initializeDatabase() {
     // Type verkoop (BMS-actie, fleet, leasemaatschappij, ...), see data/dealTypes.js: decides
     // what Geely pays of the discount on the berekeningsblad. Existing quotes: 'none'.
     addColumnIfMissing(database, 'quotes', 'dealType', "TEXT DEFAULT 'none'");
+    // Tweedehands wagen: an offer for a used car of a catalogue trim. Only a nettoprijs as
+    // discount, no Geely action; km-stand and 1ste inschrijving (YYYY-MM-DD) are required
+    // and printed on the offer and bestelbon. The berekeningsblad shows the winstmarge.
+    addColumnIfMissing(database, 'quotes', 'isUsed', 'BOOLEAN DEFAULT 0');
+    addColumnIfMissing(database, 'quotes', 'usedMileage', 'INTEGER');
+    addColumnIfMissing(database, 'quotes', 'usedFirstRegistration', 'TEXT');
     // Legacy column from the dropped discount-approval workflow (salespeople may now give
     // any discount without a manager's sign-off). Kept so old rows stay readable; every
     // quote is released from any pending/rejected state it was left in.

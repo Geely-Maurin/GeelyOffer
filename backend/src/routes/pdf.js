@@ -7,7 +7,7 @@ import { formatPrice } from '../utils/pricing.js';
 import { getStandardEquipment } from '../data/standardEquipment.js';
 import { getTechnicalSpecs, getWarrantyInfo } from '../data/technicalSpecs.js';
 import { requireAuth, blockPendingPasswordChange } from '../middleware/auth.js';
-import { LOCALE, PDF, resolveLang, translateFuel, translateTransmission, powerUnit, fuelKicker, translateAccessoryName, DELIVERY_PACK_NAME, deliveryPackContents } from '../i18n/translate.js';
+import { LOCALE, PDF, resolveLang, translateFuel, translateTransmission, powerUnit, fuelKicker, translateAccessoryName, DELIVERY_PACK_NAME, deliveryPackContents, usedCarLines } from '../i18n/translate.js';
 import { formatQuoteNumber } from '../utils/quoteNumber.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -502,6 +502,8 @@ function renderQuotePdf(doc, { quote, vehicle, items }) {
     rangeValue ? `${T.rangeLabel} ${rangeValue}` : null,
   ].filter(Boolean);
   cursorY = drawBadgeRow(doc, badges, cursorY);
+  const usedLines = usedCarLines(quote, lang);
+  if (usedLines.length) cursorY = drawBadgeRow(doc, usedLines, cursorY + 8);
   cursorY += 24;
 
   drawPriceBar(doc, { exclVat: quote.subtotal, vat: quote.vatAmount, inclVat: quote.totalPrice }, cursorY, T);

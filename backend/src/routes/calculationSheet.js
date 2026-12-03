@@ -24,6 +24,10 @@ import { DEAL_TYPE_LABELS, TRANSPORT_COST_EXCL_VAT, LEGAL_KIT_EXCL_VAT, dealSpli
 //
 // Every figure is written as a live formula (with its value cached, so previews show it
 // too), so a colleague can still correct a number in Excel and the rest follows.
+//
+// A tweedehands wagen (quote.isUsed) gets a short sheet instead: Geely pays nothing on it.
+// The rep only fills in the net aankoopprijs; VKP klant comes from the offer and the
+// winstmarge is the difference. Everything but the two yellow cells is locked.
 
 const VAT_FACTOR = 1.21;
 const EXCEPTION_LIST_EXCL_VAT = roundCents(EXCEPTION_LIST_DISCOUNT / VAT_FACTOR);
@@ -38,6 +42,12 @@ const GREEN = 'FFE2EFDA';
 const router = express.Router();
 
 const excl = (incl) => roundCents(incl / VAT_FACTOR);
+
+// 2019-03-14 → 14/03/2019
+function formatDate(isoDate) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ''));
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+}
 
 function stripPrefix(name) {
   return String(name || '').replace(/^[^:]+:\s*/, '');
@@ -94,8 +104,9 @@ export function sheetLines({ quote, vehicle, items, catalog }) {
 // Builds the workbook. Figures are excl. BTW in column C, incl. BTW in column D.
 export async function buildCalculationSheet({ quote, vehicle, items, catalog }) {
   const lines = sheetLines({ quote, vehicle, items, catalog });
-  const dealType = quote.dealType || 'none';
-  const dealLabel = DEAL_TYPE_LABELS[dealType] || DEAL_TYPE_LABELS.none;
+  const isUsed = !!quote.isUsed;
+  const dealType = isUsed ? 'none' : (quote.dealType || 'none');
+  const dealLabel = isUsed ? 'Tweedehands wagen' : (DEAL_TYPE_LABELS[dealType] || DEAL_TYPE_LABELS.none);
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Geely offertetool';
@@ -110,10 +121,17 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
   const values = {}; // cached results by cell address, so later formulas can cache theirs
 
   const title = ws.getCell('A1');
-  title.value = `BEREKENINGSBLAD ${vehicle.name} ${vehicle.model}`.toUpperCase();
+  title.value = `BEREKENINGSBLAD ${isUsed ? 'TWEEDEHANDS ' : ''}${vehicle.name} ${vehicle.model}`.toUpperCase();
   title.font = { bold: true, size: 15, color: { argb: NAVY } };
   ws.mergeCells('A1:D1');
   row = 3;
+
+  // A cell the rep fills in: yellow, framed, and left unlocked on a protected sheet.
+  const markInput = (cell) => {
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YELLOW } };
+    cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
+    cell.protection = { locked: false };
+  };
 
   const info = (label, value, { highlight = false } = {}) => {
     ws.getCell(`A${row}`).value = label;
@@ -121,10 +139,7 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
     ws.mergeCells(`B${row}:D${row}`);
     const cell = ws.getCell(`B${row}`);
     cell.value = value || '';
-    if (highlight) {
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YELLOW } };
-      cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
-    }
+    if (highlight) markInput(cell);
     row += 1;
   };
 
@@ -138,6 +153,10 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
   info('MOTOR', motorLabel(vehicle));
   info('KLEUR', lines.color);
   info('INTERIEUR', lines.interior);
+  if (isUsed) {
+    info('KM-STAND', quote.usedMileage != null ? `${Number(quote.usedMileage).toLocaleString('nl-BE')} km` : '');
+    info('1STE INSCHRIJVING', formatDate(quote.usedFirstRegistration));
+  }
   info('TYPE VERKOOP', dealLabel);
   info('BESTELBONNUMMER / CHASSISNR', '', { highlight: true });
   row += 1;
@@ -190,6 +209,24 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
 
   const sumOf = (addresses) => addresses.reduce((sum, a) => sum + values[a], 0);
   const rangeSum = (addresses) => `SUM(${addresses[0]}:${addresses[addresses.length - 1]})`;
+
+  if (isUsed) {
+    const purchase = line('NETTO AANKOOPPRIJS (in te vullen)', 0, { bold: true });
+    ws.getCell(purchase).value = null;
+    markInput(ws.getCell(purchase));
+    const vkp = line('VKP KLANT (offerte)', roundCents(quote.subtotal));
+    const marginRow = row;
+    line('WINSTMARGE', {
+      formula: `${vkp}-N(${purchase})`,
+      result: values[vkp],
+    }, { bold: true, fill: GREEN });
+    ws.getCell(`B${marginRow}`).value = { formula: `IF(${vkp}=0,0,C${marginRow}/${vkp})`, result: 1 };
+    ws.getCell(`B${marginRow}`).numFmt = PERCENT;
+    // Locked so only the aankoopprijs and chassis number can be typed; no password, so a
+    // manager can still unprotect it in Excel (Controleren → Beveiliging blad opheffen).
+    await ws.protect('', { selectLockedCells: true, selectUnlockedCells: true, formatColumns: true });
+    return workbook.xlsx.writeBuffer();
+  }
 
   const basePrice = line('BASISPRIJS', lines.basePrice);
   row += 1;

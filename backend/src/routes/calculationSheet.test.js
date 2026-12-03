@@ -65,3 +65,26 @@ test('deal types follow the BMS overview per model', () => {
   assert.equal(dealSplit('none', E5_PRO, 30000).marginPct, 8);
   assert.equal(dealSplit('none', { name: 'Geely E2' }, 20000).marginPct, 6);
 });
+
+test('tweedehands wagen: only the aankoopprijs is filled in, winstmarge = VKP - aankoop', async () => {
+  const data = e5Quote('none', 3000);
+  data.quote = { ...data.quote, isUsed: 1, usedMileage: 45000, usedFirstRegistration: '2023-03-14', discountType: 'net' };
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await buildCalculationSheet(data));
+  const ws = workbook.worksheets[0];
+  const byLabel = {};
+  ws.eachRow((row) => { byLabel[row.getCell(1).value] = row; });
+
+  assert.equal(byLabel['KM-STAND'].getCell(2).value, '45.000 km');
+  assert.equal(byLabel['1STE INSCHRIJVING'].getCell(2).value, '14/03/2023');
+  assert.equal(byLabel['MARGE (8%)'], undefined, 'no Geely calculation on a used car');
+
+  const purchase = byLabel['NETTO AANKOOPPRIJS (in te vullen)'].getCell(3);
+  assert.equal(purchase.value, null);
+  assert.equal(purchase.protection.locked, false);
+  const vkp = byLabel['VKP KLANT (offerte)'].getCell(3);
+  assert.equal(vkp.value, data.quote.subtotal);
+  const margin = byLabel.WINSTMARGE.getCell(3).value;
+  assert.equal(margin.formula, `${vkp.address}-N(${purchase.address})`);
+  assert.equal(vkp.protection?.locked ?? true, true);
+});

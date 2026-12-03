@@ -461,6 +461,32 @@ export const PRIVACY_CONSENT = {
   signature: 'Handtekening van de Koper:',
 };
 
+// ---------------------------------------------------------------- tweedehands wagen
+
+// What changes in the text above when the bestelbon is for a tweedehands wagen
+// (quote.isUsed): passages that only hold for a new car. `replace` swaps a passage
+// (exact text) for the used-car wording, `remove` drops every paragraph containing the
+// text. Applied by usedCarText in routes/orderForm.js; a test checks every entry still
+// matches the text above. The Geely warranty of a used car runs from its 1ste
+// inschrijving, up to 200.000 km.
+export const USED_CAR_TEXT = {
+  replace: [
+    ['Deze conventionele garantie duurt acht jaar of 200.000 km (wat het eerst bereikt wordt) voor nieuwe voertuigen en één jaar voor tweedehandsvoertuigen. Zij neemt een aanvang op de dag van levering.',
+      ({ firstRegistration, mileage }) => `Deze conventionele garantie duurt acht jaar of 200.000 km (wat het eerst bereikt wordt). Voor dit tweedehandsvoertuig neemt zij een aanvang op de datum van 1ste inschrijving (${firstRegistration}), niet op de dag van levering. Km-stand bij bestelling: ${mileage}.`],
+    ['Zij duurt acht jaar of 200.000 km (wat het eerst bereikt wordt) voor nieuwe voertuigen en één jaar voor tweedehandsvoertuigen. Zij neemt een aanvang op de dag van levering.',
+      ({ firstRegistration }) => `Zij duurt acht jaar of 200.000 km (wat het eerst bereikt wordt). Voor dit tweedehandsvoertuig neemt zij een aanvang op de datum van 1ste inschrijving (${firstRegistration}), niet op de dag van levering.`],
+    ['afhankelijk van de levering en betaling van een nieuw voertuig', () => 'afhankelijk van de levering en betaling van het verkochte voertuig'],
+    ['overeengekomen bij de bestelling van het nieuwe voertuig', () => 'overeengekomen bij de bestelling van het verkochte voertuig'],
+  ],
+  remove: [
+    // A used car is not built to order.
+    'Indien de productie van het bestelde voertuig zou worden stopgezet',
+    'het evolutieproces inzake techniek, technologie, productie en esthetiek',
+    // Its price is not tied to a catalogue price.
+    'aanbevolen catalogusprijs verhoogt',
+  ],
+};
+
 // Everything above as one object — orderFormText.fr.js exports the same shape in French.
 export const ORDER_FORM_TEXT_NL = {
   labels: LABELS,
@@ -476,4 +502,5 @@ export const ORDER_FORM_TEXT_NL = {
   dealerPlaceholder: DEALER_PLACEHOLDER,
   privacyStatement: PRIVACY_STATEMENT,
   privacyConsent: PRIVACY_CONSENT,
+  usedCar: USED_CAR_TEXT,
 };

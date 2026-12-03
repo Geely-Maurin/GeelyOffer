@@ -42,6 +42,31 @@ const QUOTE_LANGUAGES = ['nl', 'fr'];
 
 const router = express.Router();
 
+// Tweedehands wagen: the km-stand (whole km, 0 or more) and 1ste inschrijving (a real
+// YYYY-MM-DD date, not in the future). Returns an error message, or null when valid.
+function usedCarError(mileage, firstRegistration) {
+  if (!Number.isInteger(mileage) || mileage < 0 || mileage > 2000000) {
+    return 'Vul de km-stand van de tweedehands wagen in (een geheel aantal km)';
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(firstRegistration || ''));
+  const date = match && new Date(`${firstRegistration}T00:00:00Z`);
+  if (!date || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== firstRegistration) {
+    return 'Vul de datum van 1ste inschrijving van de tweedehands wagen in';
+  }
+  if (Number(match[1]) < 1950 || date.getTime() > Date.now()) {
+    return 'De datum van 1ste inschrijving kan niet in de toekomst liggen';
+  }
+  return null;
+}
+
+// A tweedehands wagen only takes a nettoprijs: no other discount type, deal type or paars.
+function usedCarDiscountError(discountType, dealType, exceptionList) {
+  if (discountType !== 'net' || (dealType || 'none') !== 'none' || exceptionList) {
+    return 'Voor een tweedehands wagen kan enkel een nettoprijs ingevuld worden';
+  }
+  return null;
+}
+
 // Error message when the deal type (type verkoop) can't be used for this trim, else null.
 function dealTypeError(dealType, vehicle) {
   if (!DEAL_TYPES.includes(dealType)) return `dealType must be one of: ${DEAL_TYPES.join(', ')}`;
@@ -379,7 +404,7 @@ router.get('/export.csv', async (req, res) => {
         address,
         q.customerCompany,
         q.customerVatNumber,
-        `${configuration.vehicleName || ''} ${configuration.vehicleModel || ''}`.trim(),
+        `${configuration.vehicleName || ''} ${configuration.vehicleModel || ''}${q.isUsed ? ' (tweedehands)' : ''}`.trim(),
         q.status,
         discountCell,
         q.subtotal,
@@ -505,6 +530,9 @@ router.post('/', async (req, res) => {
     // placeholder here so the rest of this handler (and the schema's NOT NULL customerName)
     // needs no special-casing.
     const isShowroom = req.body.isShowroom === true;
+    const isUsed = !isShowroom && req.body.isUsed === true;
+    const usedMileage = isUsed ? req.body.usedMileage : null;
+    const usedFirstRegistration = isUsed ? req.body.usedFirstRegistration : null;
 
     const {
       selectedVehicleId,
@@ -558,6 +586,12 @@ router.post('/', async (req, res) => {
     const dealTypeValidation = dealTypeError(dealType, vehicle);
     if (dealTypeValidation) {
       return res.status(400).json({ error: dealTypeValidation });
+    }
+    if (isUsed) {
+      const usedValidation = usedCarError(usedMileage, usedFirstRegistration) || usedCarDiscountError(discountType, dealType, exceptionList === true);
+      if (usedValidation) {
+        return res.status(400).json({ error: usedValidation });
+      }
     }
 
     const id = uuidv4();
@@ -637,6 +671,10 @@ router.post('/', async (req, res) => {
         tradeInEnabled ? tradeInValue : 0,
       ]
     );
+
+    if (isUsed) {
+      await runAsync('UPDATE quotes SET isUsed = 1, usedMileage = ?, usedFirstRegistration = ? WHERE id = ?', [usedMileage, usedFirstRegistration, id]);
+    }
 
     // Add accessories as quote items
     for (const acc of resolvedAccessories) {
@@ -731,6 +769,10 @@ router.post('/:id/duplicate', async (req, res) => {
       ]
     );
 
+    if (source.isUsed) {
+      await runAsync('UPDATE quotes SET isUsed = 1, usedMileage = ?, usedFirstRegistration = ? WHERE id = ?', [source.usedMileage, source.usedFirstRegistration, id]);
+    }
+
     for (const item of sourceItems) {
       await runAsync(
         `INSERT INTO quote_items (id, quoteId, itemName, quantity, unitPrice, totalPrice, discountable) VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -803,7 +845,7 @@ router.put('/:id', async (req, res) => {
       customerName, customerEmail, customerPhone, customerCompany,
       customerType, customerVatNumber, customerStreet, customerPostalCode, customerCity,
       tradeInEnabled, tradeInMake, tradeInModel, tradeInYear, tradeInMileage, tradeInValue,
-      notes, status, language, exceptionList, dealType,
+      notes, status, language, exceptionList, dealType, usedMileage, usedFirstRegistration,
     } = req.body;
     const quoteId = req.params.id;
 
@@ -902,6 +944,15 @@ router.put('/:id', async (req, res) => {
     // hook) are priced in full but excluded from the discount base, see calculatePricing's
     // docs.
     const resolvedExceptionList = exceptionList !== undefined ? exceptionList === true : !!quote.exceptionList;
+    const resolvedUsedMileage = usedMileage !== undefined ? usedMileage : quote.usedMileage;
+    const resolvedUsedFirstRegistration = usedFirstRegistration !== undefined ? usedFirstRegistration : quote.usedFirstRegistration;
+    if (quote.isUsed) {
+      const usedValidation = (usedMileage !== undefined || usedFirstRegistration !== undefined ? usedCarError(resolvedUsedMileage, resolvedUsedFirstRegistration) : null)
+        || usedCarDiscountError(resolvedDiscountType, resolvedDealType, resolvedExceptionList);
+      if (usedValidation) {
+        return res.status(400).json({ error: usedValidation });
+      }
+    }
     const pricing = calculatePricing(basePrice, accessoriesTotal, resolvedDiscountType, resolvedDiscountValue, nonDiscountableAccessoriesTotal, resolvedExceptionList);
 
     const previousDiscountValue = storedDiscountValue(quote);
@@ -955,6 +1006,10 @@ router.put('/:id', async (req, res) => {
         quoteId,
       ]
     );
+
+    if (quote.isUsed) {
+      await runAsync('UPDATE quotes SET usedMileage = ?, usedFirstRegistration = ? WHERE id = ?', [resolvedUsedMileage, resolvedUsedFirstRegistration, quoteId]);
+    }
 
     // Update quote items if accessories provided
     if (resolvedAccessories) {

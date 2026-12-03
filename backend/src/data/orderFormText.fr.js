@@ -422,6 +422,23 @@ const PRIVACY_CONSENT = {
   signature: 'Signature de l’Acheteur :',
 };
 
+// Tweedehands wagen: same changes as USED_CAR_TEXT in orderFormText.js, in French.
+export const USED_CAR_TEXT = {
+  replace: [
+    ['Cette garantie conventionnelle dure huit ans ou 200 000 km (selon la première échéance atteinte) pour les véhicules neufs et un an pour les véhicules d’occasion. Elle prend cours le jour de la livraison.',
+      ({ firstRegistration, mileage }) => `Cette garantie conventionnelle dure huit ans ou 200 000 km (selon la première échéance atteinte). Pour ce véhicule d’occasion, elle prend cours à la date de première immatriculation (${firstRegistration}), et non le jour de la livraison. Kilométrage à la commande : ${mileage}.`],
+    ['Elle dure huit ans ou 200 000 km (selon la première échéance atteinte) pour les véhicules neufs et un an pour les véhicules d’occasion. Elle prend cours le jour de la livraison.',
+      ({ firstRegistration }) => `Elle dure huit ans ou 200 000 km (selon la première échéance atteinte). Pour ce véhicule d’occasion, elle prend cours à la date de première immatriculation (${firstRegistration}), et non le jour de la livraison.`],
+    ['subordonnée à la livraison et au paiement d’un véhicule neuf', () => 'subordonnée à la livraison et au paiement du véhicule vendu'],
+    ['convenue lors de la commande du véhicule neuf', () => 'convenue lors de la commande du véhicule vendu'],
+  ],
+  remove: [
+    'Si la production du véhicule commandé devait être arrêtée',
+    'l’évolution constante en matière de technique, de technologie, de production et d’esthétique',
+    'si le prix catalogue recommandé par l’importateur ou le constructeur augmente',
+  ],
+};
+
 export const ORDER_FORM_TEXT_FR = {
   labels: LABELS,
   modelLines: MODEL_LINES,
@@ -436,4 +453,5 @@ export const ORDER_FORM_TEXT_FR = {
   dealerPlaceholder: DEALER_PLACEHOLDER,
   privacyStatement: PRIVACY_STATEMENT,
   privacyConsent: PRIVACY_CONSENT,
+  usedCar: USED_CAR_TEXT,
 };

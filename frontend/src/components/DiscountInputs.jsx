@@ -34,10 +34,13 @@ export function bmsDiscountIncl(vehicle) {
 // applies on top). `actualTotal` is the total the pricing came back with, to flag a net
 // price that can't be reached (below the non-discountable items, or above the list price).
 //
+// `netOnly` (tweedehands wagen): only the nettoprijs fields, no type verkoop, other
+// discount types or uitzonderingslijst.
+//
 // `exceptionList` is the "Auto op uitzonderingslijst (paars)" checkbox: €500 incl. BTW extra
 // on top of whichever discount is entered (for a net price: the total ends €500 below it).
 // `exceptionListDiscount` is what the pricing actually took off for it.
-export default function DiscountInputs({ type, value, onTypeChange, onValueChange, maxFixed, vehicle, dealType = 'none', onDealTypeChange, actualTotal, exceptionList = false, onExceptionListChange, exceptionListDiscount = 0, idPrefix = 'discount' }) {
+export default function DiscountInputs({ type, value, onTypeChange, onValueChange, maxFixed, vehicle, dealType = 'none', onDealTypeChange, netOnly = false, actualTotal, exceptionList = false, onExceptionListChange, exceptionListDiscount = 0, idPrefix = 'discount' }) {
   const [editing, setEditing] = useState(null) // 'incl' | 'excl' | null
   const [draft, setDraft] = useState('')
 
@@ -86,7 +89,7 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
       onValueChange(dealTypePercentage(t, vehicle))
     }
   }
-  const dealSelect = onDealTypeChange && (
+  const dealSelect = onDealTypeChange && !netOnly && (
     <div className="form-group">
       <label htmlFor={`${idPrefix}-deal`}>Type verkoop</label>
       <select id={`${idPrefix}-deal`} value={dealType} onChange={(e) => applyDeal(e.target.value)}>
@@ -102,7 +105,7 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
     </div>
   )
 
-  const exceptionListToggle = onExceptionListChange && (
+  const exceptionListToggle = onExceptionListChange && !netOnly && (
     <label className="exception-list-toggle" htmlFor={`${idPrefix}-exception-list`}>
       <input
         id={`${idPrefix}-exception-list`}
@@ -169,7 +172,7 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
   return (
     <>
       {dealSelect}
-      {typeSelect}
+      {!netOnly && typeSelect}
       <div className="form-row">
         <div className="form-group">
           <label htmlFor={`${idPrefix}-incl`}>{what} incl. BTW (€)</label>

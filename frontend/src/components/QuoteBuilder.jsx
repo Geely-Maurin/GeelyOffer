@@ -11,6 +11,7 @@ import VariantSelector from './VariantSelector'
 import AccessoriesSelector from './AccessoriesSelector'
 import PricingSummary from './PricingSummary'
 import DiscountInputs, { bmsDiscountIncl } from './DiscountInputs'
+import UsedCarFields, { usedCarComplete, usedCarPayload } from './UsedCarFields'
 import CustomerForm from './CustomerForm'
 import TradeInForm from './TradeInForm'
 import MissingCustomerInfoModal from './MissingCustomerInfoModal'
@@ -66,6 +67,11 @@ function QuoteBuilder({ onQuoteCreated }) {
   // "Showroomaanbieding" mode: a throwaway floor sheet with no customer step and no offer
   // number, auto-deleted server-side ~2h after creation. Switching mode restarts the flow.
   const [isShowroom, setIsShowroom] = useState(false)
+  // "Tweedehands wagen" mode: same flow as a new car, plus km-stand and 1ste inschrijving
+  // (step 2), and only a nettoprijs as discount.
+  const [isUsed, setIsUsed] = useState(false)
+  const [usedCar, setUsedCar] = useState({ usedMileage: '', usedFirstRegistration: '' })
+  const defaultDiscountType = isUsed ? 'net' : 'fixed'
   useEffect(() => {
     loadData()
   }, [])
@@ -204,6 +210,7 @@ function QuoteBuilder({ onQuoteCreated }) {
         discountValue,
         exceptionList,
         dealType,
+        ...(isUsed ? { isUsed: true, ...usedCarPayload(usedCar) } : {}),
       }
 
       await api.createQuote(quoteData)
@@ -243,17 +250,22 @@ function QuoteBuilder({ onQuoteCreated }) {
     }
   }
 
-  // Switching between a normal quote and a showroom sheet restarts the flow — the two
-  // diverge from step 1 (different step count, no customer step for showroom).
-  const switchMode = (showroom) => {
-    if (showroom === isShowroom) return
-    setIsShowroom(showroom)
+  // Switching between a new car, a used car and a showroom sheet restarts the flow: they
+  // diverge from step 1 (different step count, discount options, extra fields).
+  const mode = isShowroom ? 'showroom' : isUsed ? 'used' : 'new'
+  const switchMode = (nextMode) => {
+    if (nextMode === mode) return
+    setIsShowroom(nextMode === 'showroom')
+    setIsUsed(nextMode === 'used')
+    setUsedCar({ usedMileage: '', usedFirstRegistration: '' })
     setStep(1)
     setSelectedModel(null)
     setSelectedVariant(null)
     setSelectedAccessories([])
-    setDiscountType('fixed')
+    setDiscountType(nextMode === 'used' ? 'net' : 'fixed')
     setDiscountValue(0)
+    setDealType('none')
+    setExceptionList(false)
     setPricing(null)
     setError('')
   }
@@ -299,9 +311,9 @@ function QuoteBuilder({ onQuoteCreated }) {
           <button
             type="button"
             role="tab"
-            aria-selected={!isShowroom}
-            className={`offer-type-option ${!isShowroom ? 'selected' : ''}`}
-            onClick={() => switchMode(false)}
+            aria-selected={mode === 'new'}
+            className={`offer-type-option ${mode === 'new' ? 'selected' : ''}`}
+            onClick={() => switchMode('new')}
           >
             <span className="offer-type-title">Nieuwe wagen</span>
             <span className="offer-type-desc">Volledige offerte met klantgegevens en offertenummer.</span>
@@ -309,9 +321,19 @@ function QuoteBuilder({ onQuoteCreated }) {
           <button
             type="button"
             role="tab"
-            aria-selected={isShowroom}
-            className={`offer-type-option ${isShowroom ? 'selected' : ''}`}
-            onClick={() => switchMode(true)}
+            aria-selected={mode === 'used'}
+            className={`offer-type-option ${mode === 'used' ? 'selected' : ''}`}
+            onClick={() => switchMode('used')}
+          >
+            <span className="offer-type-title">Tweedehands wagen</span>
+            <span className="offer-type-desc">Offerte zoals een nieuwe wagen, met km-stand en 1ste inschrijving. Enkel een nettoprijs.</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'showroom'}
+            className={`offer-type-option ${mode === 'showroom' ? 'selected' : ''}`}
+            onClick={() => switchMode('showroom')}
           >
             <span className="offer-type-title">Showroomaanbieding</span>
             <span className="offer-type-desc">Prijskaart voor naast de wagen. Geen klantgegevens, geen offertenummer, verdwijnt na 2 uur.</span>
@@ -342,7 +364,7 @@ function QuoteBuilder({ onQuoteCreated }) {
                     setSelectedModel(model)
                     setSelectedVariant(null)
                     setSelectedAccessories([])
-                    setDiscountType('fixed')
+                    setDiscountType(defaultDiscountType)
                     setDiscountValue(0)
                     setPricing(null)
                   }}
@@ -384,6 +406,14 @@ function QuoteBuilder({ onQuoteCreated }) {
                 />
               </div>
 
+              {isUsed && (
+                <div className="card">
+                  <div className="section-kicker">Tweedehands wagen</div>
+                  <h2 className="section-title">Km-stand en 1ste inschrijving</h2>
+                  <UsedCarFields idPrefix="builder-used" value={usedCar} onChange={setUsedCar} />
+                </div>
+              )}
+
               <div className="card">
                 <div className="section-kicker">Navigatie</div>
                 <div className="btn-group">
@@ -393,7 +423,7 @@ function QuoteBuilder({ onQuoteCreated }) {
                   <button
                     className="btn btn-primary"
                     onClick={() => setStep(3)}
-                    disabled={!selectedVariant}
+                    disabled={!selectedVariant || (isUsed && !usedCarComplete(usedCar))}
                   >
                     Ga verder →
                   </button>
@@ -445,6 +475,7 @@ function QuoteBuilder({ onQuoteCreated }) {
                   vehicle={selectedVariant}
                   dealType={dealType}
                   onDealTypeChange={setDealType}
+                  netOnly={isUsed}
                   actualTotal={pricing?.total}
                   exceptionList={exceptionList}
                   onExceptionListChange={setExceptionList}

@@ -13,6 +13,7 @@ import MissingCustomerInfoModal from './MissingCustomerInfoModal'
 import AccessoriesSelector from './AccessoriesSelector'
 import PricingSummary from './PricingSummary'
 import DiscountInputs from './DiscountInputs'
+import UsedCarFields, { usedCarComplete, usedCarPayload } from './UsedCarFields'
 
 function QuoteEditor({ quoteId, onClose, onSaved }) {
   const { user } = useAuth()
@@ -30,6 +31,9 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
   const [discountValue, setDiscountValue] = useState(0)
   const [exceptionList, setExceptionList] = useState(false)
   const [dealType, setDealType] = useState('none')
+  // Tweedehands wagen: km-stand and 1ste inschrijving; only a nettoprijs as discount.
+  const [isUsed, setIsUsed] = useState(false)
+  const [usedCar, setUsedCar] = useState({ usedMileage: '', usedFirstRegistration: '' })
   const [status, setStatus] = useState('draft')
   const [customerInfo, setCustomerInfo] = useState({
     customerName: '', customerEmail: '', customerPhone: '',
@@ -109,6 +113,11 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
         setDiscountValue(loadedDiscountValue)
         setExceptionList(!!quote.exceptionList)
         setDealType(quote.dealType || 'none')
+        setIsUsed(!!quote.isUsed)
+        setUsedCar({
+          usedMileage: quote.usedMileage != null ? String(quote.usedMileage) : '',
+          usedFirstRegistration: quote.usedFirstRegistration || '',
+        })
         setStatus(quote.status || 'draft')
         setOriginalStatus(quote.status || 'draft')
         setCustomerInfo({
@@ -183,6 +192,10 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
       setMissingFields(missing)
       return
     }
+    if (isUsed && !usedCarComplete(usedCar)) {
+      setError('Vul de km-stand en de 1ste inschrijving van de tweedehands wagen in.')
+      return
+    }
     try {
       setSaving(true)
       setError('')
@@ -193,6 +206,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
         discountValue,
         exceptionList,
         dealType,
+        ...(isUsed ? usedCarPayload(usedCar) : {}),
         accessories: selectedAccessories,
         status,
       })
@@ -239,6 +253,13 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
               <h3 className="section-title" style={{ fontSize: '1.1rem' }}>Klantgegevens</h3>
               <CustomerForm customerInfo={customerInfo} onChange={setCustomerInfo} excludeId={quoteId} />
 
+              {isUsed && (
+                <>
+                  <h3 className="section-title" style={{ fontSize: '1.1rem', marginTop: '20px' }}>Tweedehands wagen</h3>
+                  <UsedCarFields idPrefix="editor-used" value={usedCar} onChange={setUsedCar} />
+                </>
+              )}
+
               <h3 className="section-title" style={{ fontSize: '1.1rem', marginTop: '20px' }}>Inruilwagen</h3>
               <TradeInForm tradeIn={tradeIn} onChange={setTradeIn} />
 
@@ -271,6 +292,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
                   vehicle={vehicle}
                   dealType={dealType}
                   onDealTypeChange={setDealType}
+                  netOnly={isUsed}
                   actualTotal={pricing?.total}
                   exceptionList={exceptionList}
                   onExceptionListChange={setExceptionList}
