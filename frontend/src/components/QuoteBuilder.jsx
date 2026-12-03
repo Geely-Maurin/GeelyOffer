@@ -303,7 +303,7 @@ function QuoteBuilder({ onQuoteCreated }) {
             className={`offer-type-option ${!isShowroom ? 'selected' : ''}`}
             onClick={() => switchMode(false)}
           >
-            <span className="offer-type-title">Klantofferte</span>
+            <span className="offer-type-title">Nieuwe wagen</span>
             <span className="offer-type-desc">Volledige offerte met klantgegevens en offertenummer.</span>
           </button>
           <button
