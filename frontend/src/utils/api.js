@@ -114,13 +114,19 @@ export const api = {
   async createQuote(quoteData) {
     return request('/quotes', { method: 'POST', body: JSON.stringify(quoteData) })
   },
-  async getQuotes({ search = '', status = '', expiringSoon = false, needsFollowup = false, page = 1, limit = 25 } = {}) {
+  async getQuotes({ search = '', status = '', model = '', salesperson = '', expiringSoon = false, needsFollowup = false, page = 1, limit = 25 } = {}) {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) })
     if (search) params.set('search', search)
     if (status) params.set('status', status)
+    if (model) params.set('model', model)
+    if (salesperson) params.set('salesperson', salesperson)
     if (expiringSoon) params.set('expiringSoon', 'true')
     if (needsFollowup) params.set('needsFollowup', 'true')
     return request(`/quotes?${params.toString()}`)
+  },
+  // The models and salespeople that occur on quotes, for the list's filters
+  async getQuoteFilters() {
+    return request('/quotes/filters')
   },
   async getQuote(id) {
     return request(`/quotes/${id}`)
@@ -142,8 +148,9 @@ export const api = {
     if (excludeId) params.set('excludeId', excludeId)
     return request(`/quotes/customer-history?${params.toString()}`)
   },
-  quotesCsvUrl() {
-    return `${API_BASE_URL}/quotes/export.csv`
+  // Managers only: all offers as a filterable Excel table, plus a tab with the totals
+  quotesExcelUrl() {
+    return `${API_BASE_URL}/quotes/export.xlsx`
   },
 
   // Pricing

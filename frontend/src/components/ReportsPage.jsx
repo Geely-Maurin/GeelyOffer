@@ -120,7 +120,7 @@ function ReportsPage() {
             </select>
           </div>
           <button className="btn btn-primary" onClick={load} disabled={loading}>Filteren</button>
-          <a className="btn btn-outline" href={api.quotesCsvUrl()} style={{ marginLeft: 'auto' }}>Exporteer alle offertes (CSV)</a>
+          <a className="btn btn-outline" href={api.quotesExcelUrl()} style={{ marginLeft: 'auto' }}>Exporteer alle offertes (Excel)</a>
         </div>
 
         {error && <div className="error">{error}</div>}

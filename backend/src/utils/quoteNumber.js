@@ -1,5 +1,5 @@
 // The single place the "OFF-0007" convention (prefix + zero-padding) is defined, so the
-// PDF's printed Offertenummer, the downloaded/e-mailed filename, and the CSV export can
+// PDF's printed Offertenummer, the downloaded/e-mailed filename, and the Excel export can
 // never drift into showing a different format for the same quote.
 const PAD_WIDTH = 4;
 

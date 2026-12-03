@@ -3,7 +3,8 @@ import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { allAsync, getAsync, runAsync } from '../database/init.js';
 import { calculatePricing, validatePricingInputs, isEuroDiscount, storedDiscountValue, EXCEPTION_LIST_DISCOUNT } from '../utils/pricing.js';
-import { requireAuth, isManagerRole, blockPendingPasswordChange } from '../middleware/auth.js';
+import { requireAuth, requireManager, isManagerRole, blockPendingPasswordChange } from '../middleware/auth.js';
+import { buildQuotesWorkbook } from '../utils/quotesWorkbook.js';
 import { loadQuoteForPdf, generateQuotePdfBuffer } from './pdf.js';
 import { sendQuoteEmail } from '../utils/email.js';
 import { logAudit } from '../utils/auditLog.js';
@@ -26,7 +27,7 @@ async function nextSequenceNumber() {
 // database, so it never lingers in exports, reports, or as a stale PDF link. There's no
 // scheduler in this app (same "keep it simple" reasoning as nextSequenceNumber above), so
 // instead this runs opportunistically at the top of the read paths that would otherwise
-// surface an expired one (the list, the CSV export, the reports queries). SQLite stores
+// surface an expired one (the list, the Excel export, the reports queries). SQLite stores
 // createdAt as a UTC 'YYYY-MM-DD HH:MM:SS' string, which datetime() compares correctly.
 export async function purgeExpiredShowroomQuotes() {
   await runAsync(
@@ -112,6 +113,19 @@ function canModifyQuote(quote, user) {
   return quote.createdBy === user.id || isManagerRole(user.role);
 }
 
+// Reads a search term as an offer number (see formatQuoteNumber): "OFF-0269", "off 269",
+// "0269" or "269" give sequence 269; "OFF-1a2b3c4d" (an old quote without a sequence
+// number) gives an id prefix. Anything else gives neither.
+export function quoteNumberSearch(search) {
+  const text = String(search).trim().toLowerCase();
+  const digits = text.match(/^(?:off[\s-]*)?(\d{1,9})$/);
+  const idPrefix = text.match(/^off[\s-]*([0-9a-f]{4,8})$/);
+  return {
+    sequence: digits ? parseInt(digits[1], 10) : null,
+    idPrefix: idPrefix ? idPrefix[1] : null,
+  };
+}
+
 // tradeInYear/tradeInMileage were previously stored completely unvalidated — a non-numeric
 // tradeInMileage (a typo, or a hand-crafted request) would sail through as-is and only
 // surface once it hit `Number(quote.tradeInMileage).toLocaleString()` on the printed PDF,
@@ -145,7 +159,7 @@ async function resolveActorBranch(user) {
 
 // Normalizes a Belgian VAT number to a single canonical "BE" + 10-digit form regardless
 // of how the rep typed it (with dots, spaces, a "BE" prefix or not) — so the same company
-// always renders identically on every quote/PDF/CSV export instead of drifting per rep.
+// always renders identically on every quote/PDF/Excel export instead of drifting per rep.
 // Anything that isn't a recognizable Belgian VAT number is stored trimmed, as-is, rather
 // than rejected outright (a rep may legitimately be quoting a foreign business).
 function normalizeVatNumber(raw) {
@@ -322,26 +336,11 @@ async function applyDefaultPaintColor(resolvedAccessories, vehicle) {
   ];
 }
 
-function csvEscape(value) {
-  let str = value === null || value === undefined ? '' : String(value);
-  // Excel/Sheets/LibreOffice treat a cell starting with =, +, -, @, or a tab/CR as a
-  // formula on open — a customer or company name is free text a colleague typed in,
-  // so without this guard a crafted name becomes a formula (e.g. =HYPERLINK(...)) that
-  // runs the moment whoever opens this export clicks into that cell.
-  if (/^[=+\-@\t\r]/.test(str)) {
-    str = `'${str}`;
-  }
-  if (/[",\n]/.test(str)) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
 // Get all quotes (search, status filter, pagination)
 router.get('/', async (req, res) => {
   try {
     await purgeExpiredShowroomQuotes();
-    const { search, status, expiringSoon, needsFollowup } = req.query;
+    const { search, status, expiringSoon, needsFollowup, model, salesperson } = req.query;
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
     const offset = (page - 1) * limit;
@@ -349,9 +348,29 @@ router.get('/', async (req, res) => {
     const conditions = [];
     const params = [];
     if (search) {
-      conditions.push('(LOWER(customerName) LIKE ? OR LOWER(customerEmail) LIKE ? OR LOWER(customerCompany) LIKE ?)');
+      const searchConditions = ['LOWER(customerName) LIKE ?', 'LOWER(customerEmail) LIKE ?', 'LOWER(customerCompany) LIKE ?'];
       const term = `%${search.toLowerCase()}%`;
       params.push(term, term, term);
+      // The offer number as it's printed: "OFF-0269", "0269" or "269" all find OFF-0269;
+      // an old quote without a sequence number shows the first 8 characters of its id.
+      const number = quoteNumberSearch(search);
+      if (number.sequence !== null) {
+        searchConditions.push('sequenceNumber = ?');
+        params.push(number.sequence);
+      }
+      if (number.idPrefix) {
+        searchConditions.push('(sequenceNumber IS NULL AND LOWER(id) LIKE ?)');
+        params.push(`${number.idPrefix}%`);
+      }
+      conditions.push(`(${searchConditions.join(' OR ')})`);
+    }
+    if (model) {
+      conditions.push('selectedVehicleId IN (SELECT id FROM vehicles WHERE name = ?)');
+      params.push(model);
+    }
+    if (salesperson) {
+      conditions.push('createdBy = ?');
+      params.push(salesperson);
     }
     if (status && QUOTE_STATUSES.includes(status)) {
       conditions.push('status = ?');
@@ -394,50 +413,15 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Export all quotes as CSV
-router.get('/export.csv', async (req, res) => {
+// Managers' Excel export: every offer as a filterable table, plus a tab with the totals per
+// verkoper, vestiging, model, status and month. Showroom sheets never count.
+router.get('/export.xlsx', requireManager, async (req, res) => {
   try {
-    await purgeExpiredShowroomQuotes();
-    // Showroom sheets are ephemeral floor material, not part of the offer record — the
-    // CSV is a business export, so they're left out entirely regardless of age.
     const quotes = await allAsync('SELECT * FROM quotes WHERE isShowroom = 0 ORDER BY createdAt DESC');
-    const header = ['Offertenummer', 'Klant', 'Type', 'E-mail', 'Telefoon', 'Adres', 'Bedrijf', 'BTW-nummer', 'Model', 'Status', 'Korting', 'Totaal excl. BTW', 'BTW', 'Totaal incl. BTW', 'Verkoper', 'Datum'];
-    const lines = [header.map(csvEscape).join(',')];
-
-    quotes.forEach((q) => {
-      const configuration = JSON.parse(q.configuration || '{}');
-      const discount = q.discountType === 'net'
-        ? (q.discountEuro > 0 ? `Nettoprijs €${q.discountEuro}` : '')
-        : q.discountType === 'fixed'
-          ? (q.discountEuro > 0 ? `€${q.discountEuro}` : '')
-          : (q.discountPercentage > 0 ? `${q.discountPercentage}%` : '');
-      const discountCell = q.exceptionList
-        ? [discount, `Uitzonderingslijst €${EXCEPTION_LIST_DISCOUNT}`].filter(Boolean).join(' + ')
-        : discount;
-      const address = [q.customerStreet, [q.customerPostalCode, q.customerCity].filter(Boolean).join(' ')].filter(Boolean).join(', ');
-      lines.push([
-        formatQuoteNumber(q),
-        q.customerName,
-        q.customerType === 'bedrijf' ? 'Bedrijf' : 'Particulier',
-        q.customerEmail,
-        q.customerPhone,
-        address,
-        q.customerCompany,
-        q.customerVatNumber,
-        `${configuration.vehicleName || ''} ${configuration.vehicleModel || ''}${q.isUsed ? ' (tweedehands)' : ''}`.trim(),
-        q.status,
-        discountCell,
-        q.subtotal,
-        q.vatAmount,
-        q.totalPrice,
-        q.createdByName,
-        q.createdAt,
-      ].map(csvEscape).join(','));
-    });
-
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="offertes-${new Date().toISOString().slice(0, 10)}.csv"`);
-    res.send('﻿' + lines.join('\n')); // BOM so Excel opens UTF-8 correctly
+    const buffer = await buildQuotesWorkbook(quotes);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="offertes-${new Date().toISOString().slice(0, 10)}.xlsx"`);
+    res.send(Buffer.from(buffer));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -465,6 +449,26 @@ const PHONE_MATCH_SQL = `
     '0032', '0'),
   '+32', '0') = ?
 `;
+
+// The choices for the list's "model" and "verkoper" filters: only what actually occurs on
+// a quote, so a filter never offers an option that can only return nothing.
+router.get('/filters', async (req, res) => {
+  try {
+    const models = await allAsync(
+      `SELECT DISTINCT v.name AS name FROM quotes q JOIN vehicles v ON v.id = q.selectedVehicleId
+       WHERE q.isShowroom = 0 ORDER BY v.name`
+    );
+    const salespeople = await allAsync(
+      `SELECT q.createdBy AS id, COALESCE(u.name, MAX(q.createdByName)) AS name
+       FROM quotes q LEFT JOIN users u ON u.id = q.createdBy
+       WHERE q.isShowroom = 0 AND q.createdBy IS NOT NULL
+       GROUP BY q.createdBy ORDER BY name COLLATE NOCASE`
+    );
+    res.json({ models: models.map((m) => m.name), salespeople: salespeople.filter((s) => s.name) });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
 
 router.get('/customer-history', async (req, res) => {
   try {

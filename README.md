@@ -11,7 +11,7 @@ Internal quotation tool for the Unicars Geely dealership. Salespeople build a ve
 - 🔁 **Duplicate & status workflow** — copy a quote for a new customer; track draft/sent/accepted/declined
 - 🔍 **Search, filter, pagination** on the quotes overview
 - 📧 **E-mail delivery** — send the PDF straight to the customer (requires SMTP configuration)
-- 📄 **CSV export** — full quotes list for reporting
+- 📄 **Excel export** (managers) — all offers as a filterable table, plus totals per verkoper, vestiging, model, status and month
 - 💰 **Correct BTW math** — Geely's published prices are already VAT-inclusive; excl./incl. BTW are shown consistently everywhere (app and PDF)
 - 📑 **Branded PDF** — cover page with vehicle photo, pricing breakdown, standard equipment
 - ✍️ **Bestelbon** — once the customer says yes, the "Bestelbon" button on a quote prints the order form to sign: the dealership's paper bestelbon (branch letterhead, model, options, totals, trade-in, warranty, general conditions and privacy statement, wording in `backend/src/data/orderFormText.js`) in the offer's style, A4. A French quote gets a French "bon de commande" (`orderFormText.fr.js`, AI-drafted — have it reviewed before relying on it)

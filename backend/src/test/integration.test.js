@@ -264,6 +264,48 @@ describe('server integration', () => {
     assert.equal(pdfRes.status, 200);
   });
 
+  test('the quote list finds an offer by its number and filters on model and verkoper', async () => {
+    const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const cookie = extractCookie(loginRes);
+    const me = await (await fetch(`${BASE_URL}/api/auth/me`, { headers: { Cookie: cookie } })).json();
+    const userId = (me.user || me).id;
+
+    const quote = await (await fetch(`${BASE_URL}/api/quotes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        customerName: 'Nummer Zoeker',
+        selectedVehicleId: 'monjaro-emi-ultra',
+        configuration: { vehicleName: 'Monjaro EM-i', vehicleModel: 'ULTRA' },
+        accessories: [],
+      }),
+    })).json();
+    assert.ok(Number.isInteger(quote.sequenceNumber));
+    const padded = String(quote.sequenceNumber).padStart(4, '0');
+
+    const list = async (query) => (await fetch(`${BASE_URL}/api/quotes?${new URLSearchParams(query)}`, { headers: { Cookie: cookie } })).json();
+    for (const search of [`OFF-${padded}`, `off ${padded}`, padded, String(quote.sequenceNumber)]) {
+      const { quotes } = await list({ search });
+      assert.deepEqual(quotes.map((q) => q.id), [quote.id], `search "${search}"`);
+    }
+
+    const filters = await (await fetch(`${BASE_URL}/api/quotes/filters`, { headers: { Cookie: cookie } })).json();
+    assert.ok(filters.models.includes('Monjaro EM-i'));
+    assert.ok(filters.salespeople.some((s) => s.id === userId && s.name));
+
+    const monjaro = await list({ model: 'Monjaro EM-i', salesperson: userId, limit: 100 });
+    assert.ok(monjaro.quotes.some((q) => q.id === quote.id));
+    assert.ok(monjaro.quotes.every((q) => q.selectedVehicleId.startsWith('monjaro') && q.createdBy === userId));
+    assert.equal((await list({ model: 'Geely E2', search: padded })).total, 0);
+    assert.equal((await list({ salesperson: 'nobody' })).total, 0);
+
+    await fetch(`${BASE_URL}/api/quotes/${quote.id}`, { method: 'DELETE', headers: { Cookie: cookie } });
+  });
+
   test('a tweedehands wagen needs km-stand and 1ste inschrijving, takes only a nettoprijs, and gets its documents', async () => {
     const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',
@@ -803,10 +845,14 @@ describe('server integration', () => {
     });
     assert.equal(editRes.status, 400);
 
-    // It is left out of the CSV export entirely.
-    const csvRes = await fetch(`${BASE_URL}/api/quotes/export.csv`, { headers: { Cookie: cookie } });
-    const csv = await csvRes.text();
-    assert.ok(!csv.includes('Showroom'), 'showroom offer should not appear in the CSV export');
+    // It is left out of the managers' Excel export entirely.
+    const xlsxRes = await fetch(`${BASE_URL}/api/quotes/export.xlsx`, { headers: { Cookie: cookie } });
+    assert.equal(xlsxRes.status, 200);
+    const xlsxBook = new (await import('exceljs')).default.Workbook();
+    await xlsxBook.xlsx.load(Buffer.from(await xlsxRes.arrayBuffer()));
+    const exportedNumbers = [];
+    xlsxBook.getWorksheet('Offertes').eachRow((row) => exportedNumbers.push(row.getCell(1).value));
+    assert.ok(!exportedNumbers.includes('Showroom'), 'showroom offer should not appear in the Excel export');
 
     const deleteRes = await fetch(`${BASE_URL}/api/quotes/${showroom.id}`, { method: 'DELETE', headers: { Cookie: cookie } });
     assert.equal(deleteRes.status, 204);
@@ -836,6 +882,8 @@ describe('server integration', () => {
 
     const blockedRes = await fetch(`${BASE_URL}/api/users`, { headers: { Cookie: salesCookie } });
     assert.equal(blockedRes.status, 403);
+    const exportRes = await fetch(`${BASE_URL}/api/quotes/export.xlsx`, { headers: { Cookie: salesCookie } });
+    assert.equal(exportRes.status, 403, 'only managers get the Excel export');
   });
 
   test('the seeded branches carry the bestelbon letterhead phone and e-mail', async () => {

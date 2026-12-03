@@ -47,6 +47,9 @@ function QuoteList() {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
+  const [model, setModel] = useState('')
+  const [salesperson, setSalesperson] = useState('')
+  const [filterOptions, setFilterOptions] = useState({ models: [], salespeople: [] })
   const [expiringSoon, setExpiringSoon] = useState(false)
   const [needsFollowup, setNeedsFollowup] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -105,7 +108,7 @@ function QuoteList() {
     try {
       setLoading(true)
       setError('')
-      const data = await api.getQuotes({ search, status, expiringSoon, needsFollowup, page, limit: LIMIT })
+      const data = await api.getQuotes({ search, status, model, salesperson, expiringSoon, needsFollowup, page, limit: LIMIT })
       if (requestId !== requestIdRef.current) return
       setQuotes(data.quotes)
       setTotal(data.total)
@@ -119,7 +122,11 @@ function QuoteList() {
     }
   }
 
-  useEffect(() => { load() }, [page, status, search, expiringSoon, needsFollowup]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load() }, [page, status, model, salesperson, search, expiringSoon, needsFollowup]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    api.getQuoteFilters().then(setFilterOptions).catch(() => {})
+  }, [])
 
   // Debounce the free-text search so we don't fire a request per keystroke
   useEffect(() => {
@@ -221,9 +228,6 @@ function QuoteList() {
                 Verwijder geselecteerde ({selectedIds.length})
               </button>
             )}
-            <a className="btn btn-outline" href={api.quotesCsvUrl()} target="_blank" rel="noreferrer">
-              Exporteer CSV
-            </a>
             <button className="btn btn-secondary" onClick={load} disabled={loading}>
               Refresh
             </button>
@@ -233,7 +237,7 @@ function QuoteList() {
         <div className="filter-row">
           <input
             type="text"
-            placeholder="Zoek op klant, e-mail of bedrijf..."
+            placeholder="Zoek op offertenummer, klant, e-mail of bedrijf..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             style={{ maxWidth: '320px' }}
@@ -248,6 +252,18 @@ function QuoteList() {
             <option value="">Alle statussen</option>
             {QUOTE_STATUSES.map((s) => (
               <option key={s} value={s}>{STATUS_LABELS[s]}</option>
+            ))}
+          </select>
+          <select value={model} onChange={(e) => { setModel(e.target.value); setPage(1) }} style={{ maxWidth: '200px' }}>
+            <option value="">Alle modellen</option>
+            {filterOptions.models.map((m) => (
+              <option key={m} value={m}>{m}</option>
+            ))}
+          </select>
+          <select value={salesperson} onChange={(e) => { setSalesperson(e.target.value); setPage(1) }} style={{ maxWidth: '200px' }}>
+            <option value="">Alle verkopers</option>
+            {filterOptions.salespeople.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
           <button
