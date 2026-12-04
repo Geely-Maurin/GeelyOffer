@@ -1,6 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculatePricing, validatePricingInputs, getDiscountTier, roundCents } from './pricing.js';
+import { calculatePricing, validatePricingInputs, getDiscountTier, roundCents, exceptionListLowersPrice } from './pricing.js';
 
 describe('calculatePricing', () => {
   test('no accessories, no discount: excl/incl VAT are correctly derived from the VAT-inclusive base price', () => {
@@ -214,5 +214,12 @@ describe('auto op uitzonderingslijst (exceptionList)', () => {
     const capped = calculatePricing(1000, 500, 'fixed', 800, 500, true);
     assert.equal(capped.exceptionListDiscount, 200);
     assert.equal(capped.total, 500);
+  });
+
+  test('with "Geen actie" it never comes off the nettoprijs, only with a type verkoop', () => {
+    assert.equal(exceptionListLowersPrice('none', true), false);
+    assert.equal(exceptionListLowersPrice(undefined, true), false);
+    assert.equal(exceptionListLowersPrice('bms', true), true);
+    assert.equal(exceptionListLowersPrice('bms', false), false);
   });
 });

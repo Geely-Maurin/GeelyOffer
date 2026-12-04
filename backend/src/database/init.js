@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
 import { STANDARD_ACCESSORIES, GEELY_E2_ACCESSORIES, GEELY_E5_LATER_ACCESSORIES, MONJARO_EMI_ACCESSORIES, CLUB_SERENITY_PLANS } from '../data/accessoriesSeed.js';
-import { calculatePricing, storedDiscountValue } from '../utils/pricing.js';
+import { calculatePricing, storedDiscountValue, exceptionListLowersPrice } from '../utils/pricing.js';
 import { defaultDrivetrain } from '../data/drivetrain.js';
 import { defaultBmsDiscount } from '../data/bmsDiscount.js';
 
@@ -614,7 +614,7 @@ function restoreDeliveryPackScopingIfWidened(database) {
 // a no-op in the normal case; it only ever touches a quote that is already wrong.
 function dedupeDoubledQuoteItems(database) {
   database.all(
-    `SELECT id, basePrice, discountType, discountPercentage, discountEuro, exceptionList FROM quotes
+    `SELECT id, basePrice, discountType, discountPercentage, discountEuro, exceptionList, dealType FROM quotes
       WHERE id IN (SELECT quoteId FROM quote_items GROUP BY quoteId, itemName HAVING COUNT(*) > 1)`,
     (err, quotes) => {
       if (err) { console.error('Error scanning for doubled quote items:', err.message); return; }
@@ -638,7 +638,7 @@ function dedupeDoubledQuoteItems(database) {
             const nonDiscountable = keep.filter((it) => !it.discountable).reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
             const discountType = q.discountType || 'percentage';
             const discountValue = storedDiscountValue(q);
-            const pricing = calculatePricing(q.basePrice, accessoriesTotal, discountType, discountValue, nonDiscountable, !!q.exceptionList);
+            const pricing = calculatePricing(q.basePrice, accessoriesTotal, discountType, discountValue, nonDiscountable, exceptionListLowersPrice(q.dealType, !!q.exceptionList));
             database.run(
               'UPDATE quotes SET accessories = ?, discountAmount = ?, subtotal = ?, vatAmount = ?, totalPrice = ?, updatedAt = CURRENT_TIMESTAMP WHERE id = ?',
               [accessoriesTotal, pricing.discountAmount, pricing.subtotal, pricing.vat, pricing.total, q.id]

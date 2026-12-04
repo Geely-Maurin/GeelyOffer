@@ -42,6 +42,13 @@ export const DISCOUNT_TYPE_LABELS = {
 // discount above. Mirrors EXCEPTION_LIST_DISCOUNT in backend/src/utils/pricing.js.
 export const EXCEPTION_LIST_DISCOUNT = 500
 
+// With "Geen actie" the rep only types a nettoprijs, and a ticked paars box doesn't change
+// it: the €500 is then only Geely's support to the dealer (berekeningsblad). Mirrors
+// exceptionListLowersPrice in backend/src/utils/pricing.js.
+export function exceptionListLowersPrice(dealType, exceptionList) {
+  return !!exceptionList && (dealType || 'none') !== 'none'
+}
+
 // Type verkoop, from Geely's BMS-overzicht: picking one fills in the customer discount, and
 // the berekeningsblad uses it to split that discount between the dealer and Geely.
 // Mirrors backend/src/data/dealTypes.js (which also holds the ship-in percentages).

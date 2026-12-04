@@ -6,6 +6,14 @@ const DISCOUNT_TYPES = ['percentage', 'fixed', 'net'];
 // marked purple), incl. BTW. It comes on top of whatever discount the rep entered.
 export const EXCEPTION_LIST_DISCOUNT = 500;
 
+// Whether the paars support comes off the customer's price. With "Geen actie" the rep only
+// types a nettoprijs, and a ticked paars box must not change it: Geely's €500 then only
+// shows on the berekeningsblad, as support to the dealer. Mirrored in
+// frontend/src/utils/constants.js.
+export function exceptionListLowersPrice(dealType, exceptionList) {
+  return !!exceptionList && (dealType || 'none') !== 'none';
+}
+
 // 'fixed' and 'net' both hold a euro amount (stored in quotes.discountEuro), 'percentage'
 // a percentage (quotes.discountPercentage).
 export function isEuroDiscount(discountType) {

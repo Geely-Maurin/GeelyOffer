@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { DISCOUNT_TYPES, DISCOUNT_TYPE_LABELS, EXCEPTION_LIST_DISCOUNT, DEAL_TYPE_LABELS, dealTypeOptions, dealTypePercentage } from '../utils/constants'
+import { useEffect, useState } from 'react'
+import { DISCOUNT_TYPES, DISCOUNT_TYPE_LABELS, EXCEPTION_LIST_DISCOUNT, DEAL_TYPE_LABELS, dealTypeOptions, dealTypePercentage, exceptionListLowersPrice } from '../utils/constants'
 import { exclVat, inclVat, roundCents, formatPrice } from '../utils/api'
 
 // The trim's BMS-korting (vehicles.bmsDiscount, excl. BTW) as the incl.-BTW amount the
@@ -29,6 +29,10 @@ export function bmsDiscountIncl(vehicle) {
 // still type another amount or a nettoprijs after that; the deal type stays, because the
 // berekeningsblad uses it to know what Geely pays.
 //
+// "Geen actie" ('none') takes only a nettoprijs: no type korting, and ticking the paars box
+// leaves the nettoprijs as typed (the €500 is then only Geely's support on the
+// berekeningsblad, see exceptionListLowersPrice).
+//
 // type 'net' (nettoprijs) uses the same incl./excl. pair, but for the end price: the rep
 // types what the customer pays and the backend works out the discount (no other discount
 // applies on top). `actualTotal` is the total the pricing came back with, to flag a net
@@ -43,6 +47,18 @@ export function bmsDiscountIncl(vehicle) {
 export default function DiscountInputs({ type, value, onTypeChange, onValueChange, maxFixed, vehicle, dealType = 'none', onDealTypeChange, netOnly = false, actualTotal, exceptionList = false, onExceptionListChange, exceptionListDiscount = 0, idPrefix = 'discount' }) {
   const [editing, setEditing] = useState(null) // 'incl' | 'excl' | null
   const [draft, setDraft] = useState('')
+
+  // Geen actie: only a nettoprijs. A quote that lands on 'none' with another discount type
+  // (a new offer, or a deal type the chosen trim doesn't have) starts from the list price.
+  const netForNoDeal = !!onDealTypeChange && !netOnly && dealType === 'none'
+  useEffect(() => {
+    if (netForNoDeal && type !== 'net') {
+      setEditing(null)
+      onTypeChange('net')
+      onValueChange(0)
+    }
+  }, [netForNoDeal, type])
+  const paarsLowersPrice = exceptionListLowersPrice(dealType, exceptionList)
 
   const clampFixedIncl = (incl) => {
     let v = Math.max(0, roundCents(incl))
@@ -81,7 +97,11 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
   const applyDeal = (t) => {
     setEditing(null)
     onDealTypeChange(t)
-    if (t === 'bms') {
+    if (t === 'none') {
+      // Keep what the customer pays now as the nettoprijs.
+      onTypeChange('net')
+      onValueChange(Number.isFinite(actualTotal) ? roundCents(actualTotal) : 0)
+    } else if (t === 'bms') {
       onTypeChange('fixed')
       onValueChange(clampFixedIncl(bmsIncl))
     } else if (dealTypePercentage(t, vehicle) !== null) {
@@ -99,7 +119,7 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
       </select>
       <div className="discount-hint">
         {dealType === 'none'
-          ? 'Kies het type verkoop: de korting wordt ingevuld en het berekeningsblad weet wat Geely terugbetaalt.'
+          ? 'Geen actie: vul enkel de nettoprijs in. Kies een type verkoop om de korting volgens het BMS-overzicht in te vullen.'
           : 'De korting is ingevuld volgens het BMS-overzicht. Je kan ze nog aanpassen of een nettoprijs invullen.'}
       </div>
     </div>
@@ -114,7 +134,9 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
         onChange={(e) => onExceptionListChange(e.target.checked)}
       />
       <span className="exception-list-swatch" aria-hidden="true" />
-      Auto op uitzonderingslijst (paars): extra {formatPrice(EXCEPTION_LIST_DISCOUNT)} korting incl. BTW
+      {netForNoDeal
+        ? <>Auto op uitzonderingslijst (paars): {formatPrice(EXCEPTION_LIST_DISCOUNT)} support van Geely, de nettoprijs blijft dezelfde</>
+        : <>Auto op uitzonderingslijst (paars): extra {formatPrice(EXCEPTION_LIST_DISCOUNT)} korting incl. BTW</>}
     </label>
   )
 
@@ -165,14 +187,14 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
   const what = type === 'net' ? 'Nettoprijs' : 'Korting'
   // Only once the rep leaves the field, so it doesn't flash while they type.
   // The exception-list discount comes off the net price, so the expected total is that much lower.
-  const netUnreachable = type === 'net' && editing === null && value > 0 && Number.isFinite(actualTotal) && roundCents(actualTotal) !== roundCents(value - (exceptionList ? exceptionListDiscount : 0))
+  const netUnreachable = type === 'net' && editing === null && value > 0 && Number.isFinite(actualTotal) && roundCents(actualTotal) !== roundCents(value - (paarsLowersPrice ? exceptionListDiscount : 0))
 
   // Fixed amount / net price: the type selector gets its own line so the incl. and excl.
   // BTW fields always sit side by side (the form-row grid has two columns).
   return (
     <>
       {dealSelect}
-      {!netOnly && typeSelect}
+      {!netOnly && !netForNoDeal && typeSelect}
       <div className="form-row">
         <div className="form-group">
           <label htmlFor={`${idPrefix}-incl`}>{what} incl. BTW (€)</label>
@@ -205,7 +227,7 @@ export default function DiscountInputs({ type, value, onTypeChange, onValueChang
         <div className={netUnreachable ? 'error' : 'discount-hint'}>
           {netUnreachable
             ? `Deze nettoprijs is niet haalbaar: de eindprijs wordt ${formatPrice(actualTotal)}. Opties die niet kortbaar zijn (zoals het Delivery Pack) tellen altijd volledig mee, en de nettoprijs kan niet boven de prijs zonder korting liggen.`
-            : exceptionList
+            : paarsLowersPrice
               ? `Vul de nettoprijs in; de ${formatPrice(EXCEPTION_LIST_DISCOUNT)} van de uitzonderingslijst gaat er nog af.`
               : 'Vul de eindprijs in die de klant betaalt; de korting wordt daaruit berekend.'}
         </div>

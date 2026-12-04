@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api } from '../utils/api'
 import {
   QUOTE_STATUSES, STATUS_LABELS,
-  SINGLE_SELECT_CATEGORIES, isEuroDiscount, isDealTypeAllowed,
+  SINGLE_SELECT_CATEGORIES, isEuroDiscount, isDealTypeAllowed, exceptionListLowersPrice,
 } from '../utils/constants'
 import { accessoriesForVehicle, standardPaintFor } from '../utils/accessoryScope'
 import { missingCustomerFields } from '../utils/customerInfo'
@@ -109,8 +109,15 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
             discountable: !!item.discountable,
           }))
         setSelectedAccessories([...dedupedByName, ...customLines])
-        const loadedDiscountType = quote.discountType || 'percentage'
-        const loadedDiscountValue = (isEuroDiscount(loadedDiscountType) ? quote.discountEuro : quote.discountPercentage) || 0
+        let loadedDiscountType = quote.discountType || 'percentage'
+        let loadedDiscountValue = (isEuroDiscount(loadedDiscountType) ? quote.discountEuro : quote.discountPercentage) || 0
+        // "Geen actie" only takes a nettoprijs, and paars no longer comes off it: an older
+        // offer that had a korting or paars on top opens with what the customer pays now
+        // as its nettoprijs, so its price doesn't move.
+        if ((quote.dealType || 'none') === 'none' && (loadedDiscountType !== 'net' || quote.exceptionList)) {
+          loadedDiscountType = 'net'
+          loadedDiscountValue = quote.totalPrice
+        }
         setDiscountType(loadedDiscountType)
         setDiscountValue(loadedDiscountValue)
         setExceptionList(!!quote.exceptionList)
@@ -164,11 +171,11 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
     const lineTotal = (acc) => acc.price * (acc.quantity || 1)
     const accessoriesTotal = selectedAccessories.reduce((sum, acc) => sum + lineTotal(acc), 0)
     const nonDiscountableAccessoriesTotal = selectedAccessories.filter((acc) => !acc.discountable).reduce((sum, acc) => sum + lineTotal(acc), 0)
-    api.calculatePricing(vehicle.basePrice, accessoriesTotal, discountType, discountValue, nonDiscountableAccessoriesTotal, exceptionList)
+    api.calculatePricing(vehicle.basePrice, accessoriesTotal, discountType, discountValue, nonDiscountableAccessoriesTotal, exceptionListLowersPrice(dealType, exceptionList))
       .then((data) => { if (!cancelled) setPricing(data) })
       .catch((err) => { if (!cancelled) setError('Kon prijs niet berekenen: ' + err.message) })
     return () => { cancelled = true }
-  }, [vehicle, selectedAccessories, discountType, discountValue, exceptionList])
+  }, [vehicle, selectedAccessories, discountType, discountValue, exceptionList, dealType])
 
   // A deal type the trim no longer has (e.g. its BMS action was removed in Beheer) is dropped.
   useEffect(() => {

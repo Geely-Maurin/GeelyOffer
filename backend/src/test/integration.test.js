@@ -414,7 +414,7 @@ describe('server integration', () => {
     assert.equal(byLabel['NETTO AANKOOPPRIJS (stocklijst)'].getCell(3).value, 20057.7);
   });
 
-  test('an auto op uitzonderingslijst gets €500 extra off, kept on edit and on duplicate', async () => {
+  test('an auto op uitzonderingslijst gets €500 extra off with a type verkoop, kept on edit and on duplicate', async () => {
     const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -433,6 +433,7 @@ describe('server integration', () => {
         discountType: 'fixed',
         discountValue: 1000,
         exceptionList: true,
+        dealType: 'bms',
       }),
     });
     assert.equal(createRes.status, 201);
@@ -463,6 +464,13 @@ describe('server integration', () => {
     const unticked = await get(quote.id);
     assert.equal(unticked.exceptionList, 0);
     assert.equal(unticked.totalPrice, listPrice - 1000);
+
+    // Geen actie: the nettoprijs stays as typed, paars or not; the box is still stored for
+    // the berekeningsblad.
+    assert.equal((await put({ dealType: 'none', discountType: 'net', discountValue: 40000, exceptionList: true })).status, 200);
+    const noDeal = await get(quote.id);
+    assert.equal(noDeal.exceptionList, 1);
+    assert.equal(noDeal.totalPrice, 40000);
   });
 
   test('the Monjaro EM-i gets the shared options, its free Cloud White and ULTRA-only Sand Beige', async () => {

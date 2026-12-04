@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { api, formatPrice } from '../utils/api'
 import {
-  SINGLE_SELECT_CATEGORIES, EXCEPTION_LIST_DISCOUNT, isDealTypeAllowed,
+  SINGLE_SELECT_CATEGORIES, EXCEPTION_LIST_DISCOUNT, isDealTypeAllowed, exceptionListLowersPrice,
 } from '../utils/constants'
 import { accessoryAppliesToVehicle, standardPaintFor } from '../utils/accessoryScope'
 import { missingCustomerFields } from '../utils/customerInfo'
@@ -31,8 +31,9 @@ function QuoteBuilder({ onQuoteCreated }) {
   const [selectedModel, setSelectedModel] = useState(null)
   const [selectedVariant, setSelectedVariant] = useState(null)
   const [selectedAccessories, setSelectedAccessories] = useState([])
-  // A new offer starts with a fixed-amount discount; the rep can switch to a percentage.
-  const [discountType, setDiscountType] = useState('fixed')
+  // A new offer starts on "Geen actie", which only takes a nettoprijs (see DiscountInputs);
+  // picking a type verkoop switches to its discount.
+  const [discountType, setDiscountType] = useState('net')
   const [discountValue, setDiscountValue] = useState(0)
   // Auto op uitzonderingslijst (paars): €500 incl. BTW extra korting.
   const [exceptionList, setExceptionList] = useState(false)
@@ -72,7 +73,7 @@ function QuoteBuilder({ onQuoteCreated }) {
   // (step 2), and only a nettoprijs as discount.
   const [isUsed, setIsUsed] = useState(false)
   const [usedCar, setUsedCar] = useState({ usedMileage: '', usedFirstRegistration: '' })
-  const defaultDiscountType = isUsed ? 'net' : 'fixed'
+  const defaultDiscountType = 'net'
   // A car picked from the stock list by its chassis number (StockLookup), or null.
   const [stockCar, setStockCar] = useState(null)
 
@@ -89,7 +90,7 @@ function QuoteBuilder({ onQuoteCreated }) {
       .filter(Boolean))
     setDealType('none')
     setExceptionList(false)
-    setDiscountType(isUsed ? 'net' : 'fixed')
+    setDiscountType('net')
     setDiscountValue(isUsed && car.vkp ? car.vkp : 0)
     setPricing(null)
     setStockCar(car)
@@ -103,7 +104,7 @@ function QuoteBuilder({ onQuoteCreated }) {
     if (selectedVariant) {
       calculatePricing()
     }
-  }, [selectedVariant, selectedAccessories, discountType, discountValue, exceptionList])
+  }, [selectedVariant, selectedAccessories, discountType, discountValue, exceptionList, dealType])
 
   // A deal type the newly picked model or trim doesn't have (e.g. fleet on a Monjaro) is dropped.
   useEffect(() => {
@@ -200,7 +201,7 @@ function QuoteBuilder({ onQuoteCreated }) {
         discountType,
         discountValue,
         nonDiscountableAccessoriesTotal,
-        exceptionList
+        exceptionListLowersPrice(dealType, exceptionList)
       )
       if (requestId !== pricingRequestIdRef.current) return
       setPricing(pricingData)
@@ -287,7 +288,7 @@ function QuoteBuilder({ onQuoteCreated }) {
     setSelectedModel(null)
     setSelectedVariant(null)
     setSelectedAccessories([])
-    setDiscountType(nextMode === 'used' ? 'net' : 'fixed')
+    setDiscountType('net')
     setDiscountValue(0)
     setDealType('none')
     setExceptionList(false)
@@ -654,7 +655,7 @@ function QuoteBuilder({ onQuoteCreated }) {
                 {exceptionList && (
                   <div className="summary-row">
                     <span>Uitzonderingslijst (paars)</span>
-                    <strong>{formatPrice(EXCEPTION_LIST_DISCOUNT)}</strong>
+                    <strong>{exceptionListLowersPrice(dealType, exceptionList) ? formatPrice(EXCEPTION_LIST_DISCOUNT) : 'Support Geely'}</strong>
                   </div>
                 )}
                 <div className="summary-total">

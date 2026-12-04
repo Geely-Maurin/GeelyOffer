@@ -2,7 +2,7 @@ import express from 'express';
 import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { allAsync, getAsync, runAsync } from '../database/init.js';
-import { calculatePricing, validatePricingInputs, isEuroDiscount, storedDiscountValue, EXCEPTION_LIST_DISCOUNT } from '../utils/pricing.js';
+import { calculatePricing, validatePricingInputs, isEuroDiscount, storedDiscountValue, exceptionListLowersPrice, EXCEPTION_LIST_DISCOUNT } from '../utils/pricing.js';
 import { requireAuth, requireManager, isManagerRole, blockPendingPasswordChange } from '../middleware/auth.js';
 import { buildQuotesWorkbook } from '../utils/quotesWorkbook.js';
 import { loadQuoteForPdf, generateQuotePdfBuffer } from './pdf.js';
@@ -638,7 +638,7 @@ router.post('/', async (req, res) => {
     // Calculate pricing — non-discountable accessories (mandatory fees, or "true"
     // accessories like a towing hook) are priced in full but excluded from the discount
     // base, see calculatePricing's docs.
-    const pricing = calculatePricing(basePrice, accessoriesTotal, discountType, discountValue, nonDiscountableAccessoriesTotal, exceptionList === true);
+    const pricing = calculatePricing(basePrice, accessoriesTotal, discountType, discountValue, nonDiscountableAccessoriesTotal, exceptionListLowersPrice(dealType, exceptionList === true));
     const branch = await resolveActorBranch(req.user);
     // A showroomaanbieding gets no offer number (sequenceNumber NULL — formatQuoteNumber
     // shows "Showroom") and a short 2-hour lifetime instead of the usual QUOTE_VALIDITY_DAYS; the
@@ -670,7 +670,7 @@ router.post('/', async (req, res) => {
         discountType,
         discountType === 'percentage' ? discountValue : 0,
         isEuroDiscount(discountType) ? discountValue : 0,
-        pricing.exceptionList ? 1 : 0,
+        exceptionList === true ? 1 : 0,
         dealType,
         pricing.discountAmount,
         'not_required',
@@ -980,7 +980,7 @@ router.put('/:id', async (req, res) => {
         return res.status(400).json({ error: usedValidation });
       }
     }
-    const pricing = calculatePricing(basePrice, accessoriesTotal, resolvedDiscountType, resolvedDiscountValue, nonDiscountableAccessoriesTotal, resolvedExceptionList);
+    const pricing = calculatePricing(basePrice, accessoriesTotal, resolvedDiscountType, resolvedDiscountValue, nonDiscountableAccessoriesTotal, exceptionListLowersPrice(resolvedDealType, resolvedExceptionList));
 
     const previousDiscountValue = storedDiscountValue(quote);
     const discountChanged = resolvedDiscountType !== quote.discountType || resolvedDiscountValue !== previousDiscountValue
