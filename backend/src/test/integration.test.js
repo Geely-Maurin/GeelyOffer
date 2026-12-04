@@ -1129,4 +1129,52 @@ describe('server integration', () => {
       await call(adminCookie, 'DELETE', `/api/quotes/${id}`);
     }
   });
+
+  test('only a beheerder can remove an offer: not its salesperson, not a sales manager', async () => {
+    const adminLogin = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const adminCookie = extractCookie(adminLogin);
+    const loginAs = async (email, role) => {
+      await fetch(`${BASE_URL}/api/users`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+        body: JSON.stringify({ name: email, email, phone: '0470000003', password: 'DeleteRule123!', role }),
+      });
+      const login = await fetch(`${BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password: 'DeleteRule123!' }),
+      });
+      const cookie = extractCookie(login);
+      await fetch(`${BASE_URL}/api/auth/change-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ currentPassword: 'DeleteRule123!', newPassword: 'DeleteRule456!' }),
+      });
+      return cookie;
+    };
+    const repCookie = await loginAs('delete-rule-rep@geely.local', 'sales');
+    const managerCookie = await loginAs('delete-rule-manager@geely.local', 'sales_manager');
+
+    const createRes = await fetch(`${BASE_URL}/api/quotes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: repCookie },
+      body: JSON.stringify({ customerName: 'Blijft Staan', selectedVehicleId: 'geely-e5-pro', configuration: { vehicleName: 'Geely E5', vehicleModel: 'PRO' }, accessories: [] }),
+    });
+    assert.equal(createRes.status, 201);
+    const quote = await createRes.json();
+    const remove = (cookie) => fetch(`${BASE_URL}/api/quotes/${quote.id}`, { method: 'DELETE', headers: { Cookie: cookie } });
+
+    assert.equal((await remove(repCookie)).status, 403, 'the salesperson cannot remove their own offer');
+    assert.equal((await remove(managerCookie)).status, 403, 'a sales manager cannot remove an offer');
+    assert.equal((await fetch(`${BASE_URL}/api/quotes/${quote.id}`, { headers: { Cookie: repCookie } })).status, 200);
+    assert.equal((await remove(adminCookie)).status, 204, 'a beheerder can');
+
+    const log = await (await fetch(`${BASE_URL}/api/audit-log?entityType=quote&entityId=${quote.id}`, { headers: { Cookie: adminCookie } })).json();
+    const entries = log.entries || log;
+    assert.ok(entries.some((e) => e.action === 'deleted'), 'the removal is in the logboek');
+  });
 });

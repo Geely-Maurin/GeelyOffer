@@ -107,11 +107,17 @@ const EXPIRY_WARNING_DAYS = 2;
 // needing a follow-up call — mirrors EXPIRY_WARNING_DAYS's role for the expiry filter.
 const FOLLOWUP_REMINDER_DAYS = 5;
 // Any rep can see every quote (a colleague's included, for cover during absence — see the
-// unscoped list query below), but mutating one — editing or deleting — is limited to
-// whoever created it or a manager, so a rep can't rewrite or remove a colleague's quote.
-// Shared by PUT and DELETE below so the rule can't drift between the two.
+// unscoped list query below), but editing one is limited to whoever created it or a
+// manager, so a rep can't rewrite a colleague's quote.
 function canModifyQuote(quote, user) {
   return quote.createdBy === user.id || isManagerRole(user.role);
+}
+
+// Once made, an offer stays: only a beheerder (role 'admin') can remove one — not its
+// salesperson, and deliberately not a sales manager either, unlike the app-wide
+// "managers are admin-equivalent" rule in middleware/auth.js.
+function canDeleteQuote(user) {
+  return user.role === 'admin';
 }
 
 // Reads a search term as an offer number (see formatQuoteNumber): "OFF-0269", "off 269",
@@ -1080,16 +1086,18 @@ router.put('/:id', async (req, res) => {
 // Delete a quote
 router.delete('/:id', async (req, res) => {
   try {
-    const quote = await getAsync('SELECT id, createdBy FROM quotes WHERE id = ?', [req.params.id]);
+    if (!canDeleteQuote(req.user)) {
+      return res.status(403).json({ error: 'Enkel een beheerder kan offertes verwijderen' });
+    }
+    const quote = await getAsync('SELECT id, sequenceNumber, isShowroom FROM quotes WHERE id = ?', [req.params.id]);
     if (!quote) {
       return res.status(404).json({ error: 'Quote not found' });
-    }
-    if (!canModifyQuote(quote, req.user)) {
-      return res.status(403).json({ error: 'Je kan enkel je eigen offertes verwijderen' });
     }
 
     await runAsync('DELETE FROM quote_items WHERE quoteId = ?', [req.params.id]);
     await runAsync('DELETE FROM quotes WHERE id = ?', [req.params.id]);
+    // The offer number only, no customer details (see the GDPR note in routes/customers.js).
+    await logAudit({ entityType: 'quote', entityId: quote.id, action: 'deleted', details: { name: formatQuoteNumber(quote) }, user: req.user });
 
     res.status(204).send();
   } catch (error) {

@@ -195,9 +195,8 @@ function QuoteList() {
     if (!confirmed) return
 
     setLoading(true)
-    // allSettled rather than all: a colleague's quote in the selection can 403 (only its
-    // owner or a manager can delete it — see canModifyQuote in routes/quotes.js) while the
-    // rest legitimately succeed. Promise.all would reject on that first failure and skip
+    // allSettled rather than all: one quote in the selection can fail (already removed by
+    // someone else, say) while the rest legitimately succeed. Promise.all would reject on that first failure and skip
     // the reload entirely, leaving the already-deleted rows still shown in the table until
     // a manual refresh (and a stale "Bewerken"/"PDF" click on one then 404s).
     const results = await Promise.allSettled(selectedIds.map((id) => api.deleteQuote(id)))
@@ -213,6 +212,9 @@ function QuoteList() {
   }
 
   const allSelected = quotes.length > 0 && selectedIds.length === quotes.length
+  // Only a beheerder can remove offers (see canDeleteQuote in routes/quotes.js); the
+  // checkboxes exist only to select offers for removal.
+  const canDelete = user?.role === 'admin'
 
   return (
     <div>
@@ -223,7 +225,7 @@ function QuoteList() {
             <h2 className="section-title" style={{ marginBottom: 0 }}>Offertes</h2>
           </div>
           <div className="btn-group" style={{ margin: 0 }}>
-            {selectedIds.length > 0 && (
+            {canDelete && selectedIds.length > 0 && (
               <button className="btn btn-danger" onClick={handleDeleteSelected} disabled={loading}>
                 Verwijder geselecteerde ({selectedIds.length})
               </button>
@@ -303,9 +305,11 @@ function QuoteList() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th style={{ width: '36px' }}>
-                    <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} aria-label="Selecteer alle offertes" />
-                  </th>
+                  {canDelete && (
+                    <th style={{ width: '36px' }}>
+                      <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} aria-label="Selecteer alle offertes" />
+                    </th>
+                  )}
                   <th>Nr.</th>
                   <th>Klant</th>
                   <th>Model</th>
@@ -319,14 +323,16 @@ function QuoteList() {
               <tbody>
                 {quotes.map((quote) => (
                   <tr key={quote.id} className={selectedIds.includes(quote.id) ? 'row-selected' : ''}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(quote.id)}
-                        onChange={() => toggleSelected(quote.id)}
-                        aria-label={`Selecteer offerte van ${quote.customerName}`}
-                      />
-                    </td>
+                    {canDelete && (
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(quote.id)}
+                          onChange={() => toggleSelected(quote.id)}
+                          aria-label={`Selecteer offerte van ${quote.customerName}`}
+                        />
+                      </td>
+                    )}
                     <td style={{ fontSize: '0.8rem', color: '#697687', whiteSpace: 'nowrap' }}>{formatQuoteNumber(quote)}</td>
                     <td>
                       {quote.isShowroom ? (
