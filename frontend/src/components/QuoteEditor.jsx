@@ -38,6 +38,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
   const [stockVin, setStockVin] = useState(null)
   const [status, setStatus] = useState('draft')
   const [customerInfo, setCustomerInfo] = useState({
+    customerId: null,
     customerName: '', customerEmail: '', customerPhone: '',
     customerType: 'particulier', customerCompany: '', customerVatNumber: '',
     customerStreet: '', customerPostalCode: '', customerCity: '', notes: '', language: 'nl',
@@ -131,6 +132,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
         setStatus(quote.status || 'draft')
         setOriginalStatus(quote.status || 'draft')
         setCustomerInfo({
+          customerId: quote.customerId || null,
           customerName: quote.customerName || '',
           customerEmail: quote.customerEmail || '',
           customerPhone: quote.customerPhone || '',

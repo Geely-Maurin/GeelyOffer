@@ -21,3 +21,41 @@ export function missingCustomerFields(info) {
     (!field.companyOnly || isBedrijf) && !String(info[field.key] ?? '').trim()
   )
 }
+
+// A client from the klantenlijst as the customer fields of an offer: what picking a client
+// fills in. The offer's own remarks (notes) are not the client's notes and stay as they are.
+export function customerToInfo(customer) {
+  return {
+    customerId: customer.id,
+    customerType: customer.customerType || 'particulier',
+    customerName: customer.name || '',
+    customerCompany: customer.company || '',
+    customerVatNumber: customer.vatNumber || '',
+    customerEmail: customer.email || '',
+    customerPhone: customer.phone || '',
+    customerStreet: customer.street || '',
+    customerPostalCode: customer.postalCode || '',
+    customerCity: customer.city || '',
+    language: customer.language || 'nl',
+  }
+}
+
+// The fields picking a client fills in, emptied again (for "Andere klant").
+export const EMPTY_CUSTOMER_FIELDS = {
+  customerId: null,
+  customerType: 'particulier',
+  customerName: '',
+  customerCompany: '',
+  customerVatNumber: '',
+  customerEmail: '',
+  customerPhone: '',
+  customerStreet: '',
+  customerPostalCode: '',
+  customerCity: '',
+}
+
+// How a client reads in a list: the company first for a bedrijf, else the name.
+export function customerLabel(customer) {
+  if (customer.customerType === 'bedrijf' && customer.company) return `${customer.company} (${customer.name})`
+  return customer.name
+}

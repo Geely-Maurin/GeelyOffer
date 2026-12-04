@@ -4,7 +4,7 @@ import {
   SINGLE_SELECT_CATEGORIES, EXCEPTION_LIST_DISCOUNT, isDealTypeAllowed, exceptionListLowersPrice,
 } from '../utils/constants'
 import { accessoryAppliesToVehicle, standardPaintFor } from '../utils/accessoryScope'
-import { missingCustomerFields } from '../utils/customerInfo'
+import { missingCustomerFields, customerToInfo } from '../utils/customerInfo'
 import { useAuth } from '../context/AuthContext'
 import VehicleSelector from './VehicleSelector'
 import VariantSelector from './VariantSelector'
@@ -18,7 +18,9 @@ import TradeInForm from './TradeInForm'
 import MissingCustomerInfoModal from './MissingCustomerInfoModal'
 import { VEHICLE_IMAGES, colorFrontImageFor, VEHICLE_STANDARD_COLOR_IMAGES, STANDARD_PAINT_NAME, VEHICLE_REAR_IMAGES, VEHICLE_INTERIOR_IMAGES, VEHICLE_UPHOLSTERY_IMAGES } from '../utils/vehicleImages'
 
-function QuoteBuilder({ onQuoteCreated }) {
+// initialCustomer: a client from the klantenlijst to make this offer for ("Nieuwe offerte
+// voor deze klant"); their details are filled in at the Klantgegevens step.
+function QuoteBuilder({ onQuoteCreated, initialCustomer = null }) {
   const { user } = useAuth()
   const [step, setStep] = useState(1)
   // Each step is a full new screen of content — jump back to the top so the customer
@@ -46,6 +48,8 @@ function QuoteBuilder({ onQuoteCreated }) {
   // shows the pop-up listing them.
   const [missingFields, setMissingFields] = useState(null)
   const [customerInfo, setCustomerInfo] = useState({
+    // The client picked from the klantenlijst; null = a new client, made when the offer is saved
+    customerId: null,
     customerName: '',
     customerEmail: '',
     customerPhone: '',
@@ -56,7 +60,8 @@ function QuoteBuilder({ onQuoteCreated }) {
     customerPostalCode: '',
     customerCity: '',
     notes: '',
-    language: 'nl'
+    language: 'nl',
+    ...(initialCustomer ? customerToInfo(initialCustomer) : {}),
   })
   const [tradeIn, setTradeIn] = useState({
     tradeInEnabled: false,

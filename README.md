@@ -8,6 +8,7 @@ Internal quotation tool for the Unicars Geely dealership. Salespeople build a ve
 - 🚗 **Vehicle catalog** — Geely E2, E5, Starray EM-i and Monjaro EM-i, editable pricing/specs from the admin panel
 - 📋 **Quote builder** — step-by-step wizard: model → uitvoering → opties → klantgegevens
 - ✏️ **Quote editing** — revisit an existing quote to change options, discount, customer info, or status
+- 👥 **Klantenlijst** — every client gets a klantnummer (KL-0001, …). In the offer's Klantgegevens step a rep searches the klantenlijst and picks a client to fill in all their details; a client typed in by hand is added automatically when the offer is saved. Every rep can search, add and edit clients on the Klantenlijst page (managers can also remove one). Offers keep the details they were made with; the client record follows the latest offer. Existing offers are grouped into clients (by BTW-nummer, e-mail or phone) on the first start
 - 🔁 **Duplicate & status workflow** — copy a quote for a new customer; track draft/sent/accepted/declined
 - 🔍 **Search, filter, pagination** on the quotes overview
 - 📧 **E-mail delivery** — send the PDF straight to the customer (requires SMTP configuration)

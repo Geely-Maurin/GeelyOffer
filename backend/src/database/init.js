@@ -9,6 +9,7 @@ import { STANDARD_ACCESSORIES, GEELY_E2_ACCESSORIES, GEELY_E5_LATER_ACCESSORIES,
 import { calculatePricing, storedDiscountValue, exceptionListLowersPrice } from '../utils/pricing.js';
 import { defaultDrivetrain } from '../data/drivetrain.js';
 import { defaultBmsDiscount } from '../data/bmsDiscount.js';
+import { backfillCustomersFromQuotes } from '../utils/customers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH = process.env.DATABASE_PATH
@@ -1003,6 +1004,33 @@ export function initializeDatabase() {
     // (purgeExpiredShowroomQuotes in routes/quotes.js). Existing quotes default to 0.
     addColumnIfMissing(database, 'quotes', 'isShowroom', 'BOOLEAN DEFAULT 0');
 
+    // Klantenlijst: one row per client, with a klantnummer (customerNumber, shown as
+    // "KL-0007", see utils/customers.js). Any rep can find and edit it. A quote keeps its own
+    // snapshot of the customer's details (a sent PDF must never change afterwards) and points
+    // at its client through quotes.customerId.
+    database.run(`
+      CREATE TABLE IF NOT EXISTS customers (
+        id TEXT PRIMARY KEY,
+        customerNumber INTEGER NOT NULL UNIQUE,
+        customerType TEXT NOT NULL DEFAULT 'particulier',
+        name TEXT NOT NULL,
+        company TEXT,
+        vatNumber TEXT,
+        email TEXT,
+        phone TEXT,
+        street TEXT,
+        postalCode TEXT,
+        city TEXT,
+        language TEXT DEFAULT 'nl',
+        notes TEXT,
+        createdBy TEXT,
+        createdByName TEXT,
+        createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updatedAt DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    addColumnIfMissing(database, 'quotes', 'customerId', 'TEXT');
+
     // Quote Items (accessories/options) table
     database.run(`
       CREATE TABLE IF NOT EXISTS quote_items (
@@ -1278,6 +1306,15 @@ export function initializeDatabase() {
     backfillCreatedByPhoneIfMissing(database);
     backfillSequenceNumberIfMissing(database);
     bootstrapAdminIfNoUsers(database);
+    // Queued behind every statement above (serialize), so the customers table and the
+    // quotes.customerId column exist by the time it runs.
+    database.get('SELECT 1', () => {
+      backfillCustomersFromQuotes()
+        .then((linked) => {
+          if (linked > 0) console.log(`✓ Klantenlijst: ${linked} existing quote(s) linked to a client`);
+        })
+        .catch((err) => console.error('Error building the klantenlijst from existing quotes:', err));
+    });
 
     console.log('✓ Database tables initialized');
   });

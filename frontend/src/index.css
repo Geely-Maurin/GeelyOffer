@@ -1379,3 +1379,138 @@ textarea {
   font-size: 0.8rem;
   color: var(--muted);
 }
+
+/* Klantenlijst */
+.customer-number {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: var(--panel-soft);
+  border-radius: var(--radius);
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
+.customer-link {
+  margin-bottom: 20px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.customer-link > label {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.customer-link-hint,
+.customer-linked-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.customer-link-hint {
+  margin-top: 6px;
+}
+
+.customer-linked {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--success-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+
+.customer-linked-hint {
+  display: block;
+  margin-top: 3px;
+}
+
+.customer-picker {
+  position: relative;
+}
+
+.customer-picker input {
+  width: 100%;
+}
+
+.customer-picker-results {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 340px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 30px rgba(15, 15, 15, 0.12);
+}
+
+.customer-picker-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: #fff;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.customer-picker-item:last-child {
+  border-bottom: 0;
+}
+
+.customer-picker-item.active {
+  background: var(--panel-soft);
+}
+
+.customer-picker-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.customer-picker-sub {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.customer-picker-empty {
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.link-button {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent-strong);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.data-table tbody tr.clickable-row {
+  cursor: pointer;
+}
+
+.data-table tbody tr.clickable-row:hover {
+  background: var(--primary-soft);
+}

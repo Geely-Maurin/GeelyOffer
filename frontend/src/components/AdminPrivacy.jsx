@@ -1,12 +1,14 @@
 import React, { useState } from 'react'
 import { api, formatDate } from '../utils/api'
 import { STATUS_LABELS, INVENTORY_STATUS_LABELS } from '../utils/constants'
+import { customerLabel } from '../utils/customerInfo'
 
 function AdminPrivacy() {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState(null)
   const [selected, setSelected] = useState([])
   const [selectedInventory, setSelectedInventory] = useState([])
+  const [selectedCustomers, setSelectedCustomers] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -22,6 +24,7 @@ function AdminPrivacy() {
       setResults(data)
       setSelected([])
       setSelectedInventory([])
+      setSelectedCustomers([])
     } catch (err) {
       setError('Zoeken mislukt: ' + err.message)
     } finally {
@@ -47,6 +50,37 @@ function AdminPrivacy() {
     setSelectedInventory(selectedInventory.length === results.inventoryMatches.length ? [] : results.inventoryMatches.map((r) => r.id))
   }
 
+  const customersFound = results?.customers || []
+
+  const toggleSelectedCustomer = (id) => {
+    setSelectedCustomers((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
+  const toggleAllCustomers = () => {
+    setSelectedCustomers(selectedCustomers.length === customersFound.length ? [] : customersFound.map((c) => c.id))
+  }
+
+  const handleRemoveCustomers = async () => {
+    if (selectedCustomers.length === 0) return
+    if (!window.confirm(
+      `${selectedCustomers.length} klant(en) definitief uit de klantenlijst verwijderen? Dit kan niet ongedaan gemaakt worden. ` +
+      'Hun offertes blijven bestaan (niet meer gekoppeld) — wis die apart via de offertes hierboven.'
+    )) return
+
+    try {
+      setLoading(true)
+      setError('')
+      await api.gdprRemoveCustomers(selectedCustomers)
+      setMessage(`${selectedCustomers.length} klant(en) uit de klantenlijst verwijderd.`)
+    } catch (err) {
+      setError('Verwijderen mislukt: ' + err.message)
+      return
+    } finally {
+      setLoading(false)
+    }
+    await refresh()
+  }
+
   const refresh = async () => {
     // Its own try/catch — this used to share the caller's, so a re-search that failed
     // after a successful (and irreversible) anonymize got mislabeled as "Verwijderen
@@ -57,6 +91,7 @@ function AdminPrivacy() {
       setResults(data)
       setSelected([])
       setSelectedInventory([])
+      setSelectedCustomers([])
     } catch (err) {
       setError('Herladen van de resultaten mislukt: ' + err.message)
     }
@@ -104,13 +139,13 @@ function AdminPrivacy() {
     await refresh()
   }
 
-  const hasResults = results && (results.quotes.length > 0 || results.inventoryMatches.length > 0)
+  const hasResults = results && (results.quotes.length > 0 || results.inventoryMatches.length > 0 || customersFound.length > 0)
 
   return (
     <div className="card">
       <h3 className="section-title" style={{ fontSize: '1.1rem', marginBottom: '8px' }}>Klantgegevens (GDPR)</h3>
       <p style={{ color: 'var(--muted)', marginBottom: '16px' }}>
-        Zoek alle offertes van een klant op naam, e-mail, telefoon, bedrijf of BTW-nummer om ze te exporteren
+        Zoek alle offertes en de klantenlijst naar een klant op naam, e-mail, telefoon, bedrijf of BTW-nummer om ze te exporteren
         (recht op gegevensoverdraagbaarheid) of hun persoonsgegevens definitief te wissen (recht op vergetelheid).
         Doorzoekt ook het "Gereserveerd voor"-veld in de voorraad, waar een klantnaam los van een offerte kan
         blijven staan.
@@ -134,9 +169,59 @@ function AdminPrivacy() {
 
       {results && (
         !hasResults ? (
-          <p style={{ color: 'var(--muted)' }}>Geen offertes of voorraadeenheden gevonden voor "{query}".</p>
+          <p style={{ color: 'var(--muted)' }}>Geen klanten, offertes of voorraadeenheden gevonden voor "{query}".</p>
         ) : (
           <>
+            {customersFound.length > 0 && (
+              <>
+                <h4 className="section-title" style={{ fontSize: '0.95rem', marginBottom: '10px' }}>Klantenlijst</h4>
+                <div className="table-shell">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>
+                          <input type="checkbox" checked={selectedCustomers.length === customersFound.length} onChange={toggleAllCustomers} />
+                        </th>
+                        <th>Klantnr.</th>
+                        <th>Klant</th>
+                        <th>E-mail</th>
+                        <th>Telefoon</th>
+                        <th>Gemeente</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {customersFound.map((c) => (
+                        <tr key={c.id}>
+                          <td>
+                            <input type="checkbox" checked={selectedCustomers.includes(c.id)} onChange={() => toggleSelectedCustomer(c.id)} />
+                          </td>
+                          <td>{c.number}</td>
+                          <td style={{ fontWeight: 700 }}>{customerLabel(c)}</td>
+                          <td>{c.email || '—'}</td>
+                          <td>{c.phone || '—'}</td>
+                          <td>{c.city || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="btn-group" style={{ marginTop: '16px', marginBottom: '28px' }}>
+                  <a
+                    className="btn btn-outline"
+                    href={selectedCustomers.length ? api.gdprExportUrl(selected, selectedCustomers) : undefined}
+                    onClick={(e) => { if (!selectedCustomers.length) e.preventDefault() }}
+                    aria-disabled={!selectedCustomers.length}
+                  >
+                    Exporteer geselecteerde ({selectedCustomers.length}{selected.length ? ` + ${selected.length} offerte(s)` : ''})
+                  </a>
+                  <button className="btn btn-danger" onClick={handleRemoveCustomers} disabled={loading || selectedCustomers.length === 0}>
+                    Verwijder uit klantenlijst ({selectedCustomers.length})
+                  </button>
+                </div>
+              </>
+            )}
+
             {results.quotes.length > 0 && (
               <>
                 <h4 className="section-title" style={{ fontSize: '0.95rem', marginBottom: '10px' }}>Offertes</h4>
@@ -176,7 +261,7 @@ function AdminPrivacy() {
                 <div className="btn-group" style={{ marginTop: '16px', marginBottom: '28px' }}>
                   <a
                     className="btn btn-outline"
-                    href={selected.length ? api.gdprExportUrl(selected) : undefined}
+                    href={selected.length ? api.gdprExportUrl(selected, selectedCustomers) : undefined}
                     onClick={(e) => { if (!selected.length) e.preventDefault() }}
                     aria-disabled={!selected.length}
                   >

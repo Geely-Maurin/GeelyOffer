@@ -1014,4 +1014,119 @@ describe('server integration', () => {
       await fetch(`${BASE_URL}/api/quotes/${id}`, { method: 'DELETE', headers: { Cookie: adminCookie } });
     }
   });
+
+  test('the klantenlijst gives every client a klantnummer, links their offers, and any rep can find and edit it', async () => {
+    const adminLogin = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const adminCookie = extractCookie(adminLogin);
+    const repEmail = 'klanten-rep@geely.local';
+    await fetch(`${BASE_URL}/api/users`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ name: 'Klanten Rep', email: repEmail, phone: '0470000002', password: 'KlantenRep123!', role: 'sales' }),
+    });
+    const repLogin = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: repEmail, password: 'KlantenRep123!' }),
+    });
+    const repCookie = extractCookie(repLogin);
+    await fetch(`${BASE_URL}/api/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: repCookie },
+      body: JSON.stringify({ currentPassword: 'KlantenRep123!', newPassword: 'KlantenRep456!' }),
+    });
+    const call = (cookie, method, url, body) => fetch(`${BASE_URL}${url}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const offer = (extra) => ({
+      selectedVehicleId: 'geely-e5-pro',
+      configuration: { vehicleName: 'Geely E5', vehicleModel: 'PRO' },
+      accessories: [],
+      ...extra,
+    });
+    const klant = {
+      customerType: 'bedrijf',
+      customerName: 'Els Klantenlijst',
+      customerCompany: 'Klantenlijst BV',
+      customerVatNumber: '0123.456.749',
+      customerEmail: 'els@klantenlijst.be',
+      customerPhone: '+32 470 99 88 77',
+      customerStreet: 'Marktplein 1',
+      customerPostalCode: '8800',
+      customerCity: 'Roeselare',
+    };
+
+    // An offer with details typed in makes a new client with the next klantnummer.
+    const first = await (await call(repCookie, 'POST', '/api/quotes', offer(klant))).json();
+    assert.ok(first.customerId, 'the offer is linked to a client');
+    const client = await (await call(repCookie, 'GET', `/api/customers/${first.customerId}`)).json();
+    assert.match(client.number, /^KL-\d{4}$/);
+    assert.equal(client.company, 'Klantenlijst BV');
+    assert.equal(client.vatNumber, 'BE0123456749');
+    assert.equal(client.quotes.length, 1);
+
+    // Found by klantnummer, name, phone typed differently, or VAT number.
+    for (const search of [client.number, 'els klanten', '0470998877', 'BE 0123 456 749']) {
+      const found = await (await call(repCookie, 'GET', `/api/customers?search=${encodeURIComponent(search)}`)).json();
+      assert.ok(found.customers.some((c) => c.id === client.id), `search "${search}" finds the client`);
+    }
+    const matches = await (await call(repCookie, 'GET', '/api/customers/match?phone=0470%2099%2088%2077')).json();
+    assert.deepEqual(matches.map((c) => c.id), [client.id]);
+
+    // A second offer for the picked client links to it and brings in the new address.
+    const second = await (await call(repCookie, 'POST', '/api/quotes', offer({ ...klant, customerStreet: 'Nieuwe Straat 2', customerId: client.id }))).json();
+    assert.equal(second.customerId, client.id);
+    const updated = await (await call(repCookie, 'GET', `/api/customers/${client.id}`)).json();
+    assert.equal(updated.street, 'Nieuwe Straat 2');
+    assert.equal(updated.quotes.length, 2);
+
+    // Re-saving the older offer without touching the customer leaves the client's newer address.
+    assert.equal((await call(repCookie, 'PUT', `/api/quotes/${first.id}`, { ...klant, customerId: client.id, notes: 'bijgewerkt' })).status, 200);
+    assert.equal((await (await call(repCookie, 'GET', `/api/customers/${client.id}`)).json()).street, 'Nieuwe Straat 2');
+
+    // Any rep edits the klantenlijst; the offers keep the details they were made with.
+    const editRes = await call(repCookie, 'PUT', `/api/customers/${client.id}`, { ...klant, customerPhone: '0471 11 22 33', notes: 'Belt liefst na 17u' });
+    assert.equal(editRes.status, 200);
+    const edited = await editRes.json();
+    assert.equal(edited.phone, '0471 11 22 33');
+    assert.equal(edited.notes, 'Belt liefst na 17u');
+    assert.equal(edited.number, client.number, 'the klantnummer never changes');
+    assert.equal((await (await call(repCookie, 'GET', `/api/quotes/${first.id}`)).json()).customerPhone, '+32 470 99 88 77');
+
+    // A client can be added without an offer, and needs a name.
+    assert.equal((await call(repCookie, 'POST', '/api/customers', { customerEmail: 'zonder@naam.be' })).status, 400);
+    const added = await call(repCookie, 'POST', '/api/customers', { customerName: 'Los Toegevoegd', customerPhone: '0470123123' });
+    assert.equal(added.status, 201);
+    const addedClient = await added.json();
+    assert.equal(addedClient.customerNumber, client.customerNumber + 1);
+
+    // A showroom sheet and a duplicate's "(kopie)" placeholder are not clients.
+    const showroom = await (await call(repCookie, 'POST', '/api/quotes', offer({ isShowroom: true }))).json();
+    assert.equal(showroom.customerId, null);
+    const copyRes = await call(repCookie, 'POST', `/api/quotes/${first.id}/duplicate`);
+    const copy = await copyRes.json();
+    assert.equal(copy.customerId, null);
+
+    // Only a manager removes a client; its offers stay, unlinked.
+    assert.equal((await call(repCookie, 'DELETE', `/api/customers/${client.id}`)).status, 403);
+    assert.equal((await call(adminCookie, 'DELETE', `/api/customers/${client.id}`)).status, 204);
+    assert.equal((await call(repCookie, 'GET', `/api/customers/${client.id}`)).status, 404);
+    assert.equal((await (await call(repCookie, 'GET', `/api/quotes/${first.id}`)).json()).customerId, null);
+
+    // GDPR: the klantenlijst is searched and erased alongside the offers.
+    const gdpr = await (await call(adminCookie, 'GET', '/api/gdpr/search?q=Los%20Toegevoegd')).json();
+    assert.deepEqual(gdpr.customers.map((c) => c.id), [addedClient.id]);
+    const erased = await (await call(adminCookie, 'POST', '/api/gdpr/anonymize-customers', { customerIds: [addedClient.id] })).json();
+    assert.equal(erased.removed, 1);
+
+    for (const id of [first.id, second.id, showroom.id, copy.id]) {
+      await call(adminCookie, 'DELETE', `/api/quotes/${id}`);
+    }
+  });
 });

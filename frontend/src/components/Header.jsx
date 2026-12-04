@@ -37,6 +37,12 @@ function Header({ currentPage, onPageChange, onHome }) {
           >
             Offertes overzicht
           </button>
+          <button
+            className={`nav-pill ${currentPage === 'customers' ? 'active' : ''}`}
+            onClick={() => onPageChange('customers')}
+          >
+            Klantenlijst
+          </button>
           {(user?.role === 'admin' || user?.role === 'sales_manager') && (
             <button
               className={`nav-pill ${currentPage === 'reports' ? 'active' : ''}`}

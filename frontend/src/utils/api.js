@@ -148,6 +148,33 @@ export const api = {
     if (excludeId) params.set('excludeId', excludeId)
     return request(`/quotes/customer-history?${params.toString()}`)
   },
+  // Klantenlijst
+  async getCustomers({ search = '', page = 1, limit = 25 } = {}) {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) })
+    if (search) params.set('search', search)
+    return request(`/customers?${params.toString()}`)
+  },
+  async getCustomer(id) {
+    return request(`/customers/${id}`)
+  },
+  // Clients that already have this e-mail, phone or VAT number
+  async matchCustomers({ email = '', phone = '', vatNumber = '', excludeId = '' } = {}) {
+    const params = new URLSearchParams()
+    if (email) params.set('email', email)
+    if (phone) params.set('phone', phone)
+    if (vatNumber) params.set('vatNumber', vatNumber)
+    if (excludeId) params.set('excludeId', excludeId)
+    return request(`/customers/match?${params.toString()}`)
+  },
+  async createCustomer(customerData) {
+    return request('/customers', { method: 'POST', body: JSON.stringify(customerData) })
+  },
+  async updateCustomer(id, customerData) {
+    return request(`/customers/${id}`, { method: 'PUT', body: JSON.stringify(customerData) })
+  },
+  async deleteCustomer(id) {
+    return request(`/customers/${id}`, { method: 'DELETE' })
+  },
   // Managers only: all offers as a filterable Excel table, plus a tab with the totals
   quotesExcelUrl() {
     return `${API_BASE_URL}/quotes/export.xlsx`
@@ -218,8 +245,13 @@ export const api = {
   async gdprSearch(q) {
     return request(`/gdpr/search?q=${encodeURIComponent(q)}`)
   },
-  gdprExportUrl(ids) {
-    return `${API_BASE_URL}/gdpr/export?ids=${ids.map(encodeURIComponent).join(',')}`
+  gdprExportUrl(ids, customerIds = []) {
+    const params = [`ids=${ids.map(encodeURIComponent).join(',')}`]
+    if (customerIds.length) params.push(`customerIds=${customerIds.map(encodeURIComponent).join(',')}`)
+    return `${API_BASE_URL}/gdpr/export?${params.join('&')}`
+  },
+  async gdprRemoveCustomers(customerIds) {
+    return request('/gdpr/anonymize-customers', { method: 'POST', body: JSON.stringify({ customerIds }) })
   },
   async gdprAnonymize(quoteIds) {
     return request('/gdpr/anonymize', { method: 'POST', body: JSON.stringify({ quoteIds }) })

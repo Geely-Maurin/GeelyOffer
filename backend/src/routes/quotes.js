@@ -12,6 +12,7 @@ import { PDF, resolveLang } from '../i18n/translate.js';
 import { formatQuoteNumber } from '../utils/quoteNumber.js';
 import { DEAL_TYPES, isDealTypeAllowed } from '../data/dealTypes.js';
 import { stockPurchasePrice } from '../utils/stockLink.js';
+import { normalizeVatNumber, normalizePhone, phoneMatchSql, linkQuoteToCustomer, customerFieldsFromQuote } from '../utils/customers.js';
 
 // Next 0-based offer number — assigned once, at creation, from the current max. Not
 // wrapped in a transaction: at this app's scale (a handful of reps, SQLite has a single
@@ -155,18 +156,6 @@ async function resolveActorBranch(user) {
   const branch = await getAsync('SELECT * FROM branches WHERE id = ?', [user.branchId]);
   if (!branch) return { branchId: null, branchName: null, branchAddress: null };
   return { branchId: branch.id, branchName: branch.name, branchAddress: branch.address };
-}
-
-// Normalizes a Belgian VAT number to a single canonical "BE" + 10-digit form regardless
-// of how the rep typed it (with dots, spaces, a "BE" prefix or not) — so the same company
-// always renders identically on every quote/PDF/Excel export instead of drifting per rep.
-// Anything that isn't a recognizable Belgian VAT number is stored trimmed, as-is, rather
-// than rejected outright (a rep may legitimately be quoting a foreign business).
-function normalizeVatNumber(raw) {
-  if (!raw) return null;
-  const digits = String(raw).replace(/^BE/i, '').replace(/[^0-9]/g, '');
-  if (/^[01]\d{9}$/.test(digits)) return `BE${digits}`;
-  return String(raw).trim() || null;
 }
 
 // Resolve client-submitted accessory lines against the authoritative accessories
@@ -431,24 +420,8 @@ router.get('/export.xlsx', requireManager, async (req, res) => {
 // can recognize a repeat/existing customer while filling in the customer form instead of
 // treating every quote as a first contact. Matches on ANY of the three identifiers (a
 // customer might reuse the same email with a new phone, or vice versa). Phone numbers are
-// compared with separators stripped and the country code collapsed to the leading "0"
-// Belgians actually dial, since "+32 470 12 34 56", "0032470123456", and "0470123456" are
-// all the same number typed differently.
-function normalizePhone(value) {
-  let digits = String(value || '').replace(/[\s.\-/]/g, '');
-  if (digits.startsWith('+32')) digits = `0${digits.slice(3)}`;
-  else if (digits.startsWith('0032')) digits = `0${digits.slice(4)}`;
-  return digits;
-}
-// Same normalization, applied to the stored column so both sides compare equal —
-// strip separators first, then collapse whichever country-code form is present.
-const PHONE_MATCH_SQL = `
-  REPLACE(
-    REPLACE(
-      REPLACE(REPLACE(REPLACE(REPLACE(customerPhone, ' ', ''), '.', ''), '-', ''), '/', ''),
-    '0032', '0'),
-  '+32', '0') = ?
-`;
+// compared however they were typed — see normalizePhone in utils/customers.js.
+const PHONE_MATCH_SQL = phoneMatchSql('customerPhone');
 
 // The choices for the list's "model" and "verkoper" filters: only what actually occurs on
 // a quote, so a filter never offers an option that can only return nothing.
@@ -701,6 +674,11 @@ router.post('/', async (req, res) => {
     }
     if (!isShowroom && req.body.stockVin) {
       await saveStockCar(id, req.body.stockVin);
+    }
+    // The client picked from the klantenlijst (its details updated from this offer), or a
+    // new client made from the details typed in.
+    if (!isShowroom) {
+      await linkQuoteToCustomer(id, req.body.customerId || null, req.user);
     }
 
     // Add accessories as quote items
@@ -1074,6 +1052,17 @@ router.put('/:id', async (req, res) => {
         details: { from: quote.status, to: status },
         user: req.user,
       });
+    }
+
+    // Klantenlijst: a client picked (or unlinked, customerId null) in the editor, or changed
+    // customer details, update the link and the client. An edit that leaves the customer
+    // alone leaves the client alone too — re-saving an old offer must not overwrite the
+    // client's newer details with the ones this offer was made with.
+    const requestedCustomerId = req.body.customerId !== undefined ? (req.body.customerId || null) : quote.customerId;
+    const savedQuote = await getAsync('SELECT * FROM quotes WHERE id = ?', [quoteId]);
+    const customerDetailsChanged = JSON.stringify(customerFieldsFromQuote(quote)) !== JSON.stringify(customerFieldsFromQuote(savedQuote));
+    if (!quote.customerId || requestedCustomerId !== quote.customerId || customerDetailsChanged) {
+      await linkQuoteToCustomer(quoteId, requestedCustomerId, req.user);
     }
 
     const updatedQuote = await getAsync('SELECT * FROM quotes WHERE id = ?', [quoteId]);

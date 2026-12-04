@@ -7,17 +7,21 @@ import ResetPasswordPage from './components/ResetPasswordPage'
 import AcceptQuotePage from './components/AcceptQuotePage'
 import AdminPage from './components/AdminPage'
 import ReportsPage from './components/ReportsPage'
+import CustomerList from './components/CustomerList'
 import ChangePasswordModal from './components/ChangePasswordModal'
 import { useAuth } from './context/AuthContext'
 import './App.css'
 
 function App() {
   const { user, loading, setUser } = useAuth()
-  const [currentPage, setCurrentPage] = useState('builder') // 'builder' | 'quotes' | 'reports' | 'admin'
+  const [currentPage, setCurrentPage] = useState('builder') // 'builder' | 'quotes' | 'customers' | 'reports' | 'admin'
   const [quotesRefreshKey, setQuotesRefreshKey] = useState(0)
   // Bumped to force a fresh QuoteBuilder (back to step 1, nothing selected) — used by the
   // "click the logo to start over" action in the header.
   const [builderResetKey, setBuilderResetKey] = useState(0)
+  // A client from the klantenlijst the next fresh QuoteBuilder starts with ("Nieuwe offerte
+  // voor deze klant").
+  const [builderCustomer, setBuilderCustomer] = useState(null)
 
   const resetToken = new URLSearchParams(window.location.search).get('resetToken')
   if (resetToken) {
@@ -46,12 +50,21 @@ function App() {
   }
 
   const handleQuoteCreated = () => {
+    // The offer for that client is made; the next one starts blank again.
+    setBuilderCustomer(null)
     setQuotesRefreshKey((key) => key + 1)
     setCurrentPage('quotes')
   }
 
   // Clicking the Geely logo returns to a clean configurator (the app's starting screen).
   const handleHome = () => {
+    setBuilderCustomer(null)
+    setBuilderResetKey((key) => key + 1)
+    setCurrentPage('builder')
+  }
+
+  const handleNewQuoteForCustomer = (customer) => {
+    setBuilderCustomer(customer)
     setBuilderResetKey((key) => key + 1)
     setCurrentPage('builder')
   }
@@ -69,10 +82,13 @@ function App() {
       <Header currentPage={page} onPageChange={setCurrentPage} onHome={handleHome} />
       <main className="container">
         {page === 'builder' && (
-          <QuoteBuilder key={builderResetKey} onQuoteCreated={handleQuoteCreated} />
+          <QuoteBuilder key={builderResetKey} onQuoteCreated={handleQuoteCreated} initialCustomer={builderCustomer} />
         )}
         {page === 'quotes' && (
           <QuoteList key={quotesRefreshKey} />
+        )}
+        {page === 'customers' && (
+          <CustomerList onNewQuote={handleNewQuoteForCustomer} />
         )}
         {page === 'reports' && canSeeReports && (
           <ReportsPage />

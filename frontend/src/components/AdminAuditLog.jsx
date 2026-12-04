@@ -10,6 +10,7 @@ const ENTITY_TYPE_LABELS = {
   vehicle: 'Voertuig',
   inventory: 'Voorraad',
   user: 'Gebruiker',
+  customer: 'Klant',
 }
 
 const ACTION_LABELS = {
@@ -25,6 +26,8 @@ const ACTION_LABELS = {
   role_changed: 'Rol gewijzigd',
   password_reset: 'Wachtwoord gereset',
   deleted: 'Verwijderd',
+  updated: 'Gewijzigd',
+  gdpr_deleted: 'Uit klantenlijst gewist (GDPR)',
 }
 
 // Human-readable field names for gdpr_anonymized's fieldsCleared list (see gdpr.js) — falls
@@ -41,6 +44,18 @@ const FIELD_LABELS = {
   notes: 'opmerkingen',
   acceptedByName: 'naam (online bevestiging)',
   reservedFor: 'gereserveerd voor',
+  customerId: 'koppeling met de klantenlijst',
+  // A client's own fields in the klantenlijst (the 'updated' entries list which changed)
+  customerType: 'type klant',
+  name: 'naam',
+  company: 'bedrijfsnaam',
+  vatNumber: 'BTW-nummer',
+  email: 'e-mail',
+  phone: 'telefoon',
+  street: 'straat',
+  postalCode: 'postcode',
+  city: 'gemeente',
+  language: 'taal',
 }
 
 function fmtDiscount(d) {
@@ -94,6 +109,8 @@ function describeDetails(entry) {
       return d.fieldsCleared?.length
         ? `Gewist: ${d.fieldsCleared.map((f) => FIELD_LABELS[f] || f).join(', ')}`
         : 'Persoonsgegevens gewist'
+    case 'updated':
+      return d.fields?.length ? `Gewijzigd: ${d.fields.map((f) => FIELD_LABELS[f] || f).join(', ')}` : '—'
     case 'accepted_online':
       return `Bevestigd door: ${d.acceptedByName || '—'}`
     default:
@@ -150,6 +167,7 @@ function AdminAuditLog() {
           <option value="vehicle">Voertuigen</option>
           <option value="inventory">Voorraad</option>
           <option value="user">Gebruikers</option>
+          <option value="customer">Klanten</option>
         </select>
       </div>
 

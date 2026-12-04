@@ -2,6 +2,7 @@ import express from 'express';
 import { allAsync, getAsync, runAsync } from '../database/init.js';
 import { requireAuth, requireAdmin, blockPendingPasswordChange } from '../middleware/auth.js';
 import { logAudit } from '../utils/auditLog.js';
+import { formatCustomerNumber, ANONYMIZED_CUSTOMER_NAME } from '../utils/customers.js';
 
 const router = express.Router();
 // Gated behind requireAdmin rather than the plain 'sales' role — this tool exports and
@@ -38,11 +39,10 @@ function toSummary(row) {
 router.get('/search', async (req, res) => {
   try {
     const query = (req.query.q || '').trim();
-    if (!query) return res.json({ quotes: [], inventoryMatches: [] });
+    if (!query) return res.json({ quotes: [], inventoryMatches: [], customers: [] });
     const term = `%${query.toLowerCase()}%`;
-    // The two tables are unrelated to each other, so there's no reason to make the second
-    // wait on the first — run them concurrently.
-    const [quotes, inventoryMatches] = await Promise.all([
+    // The tables are searched independently, so run them concurrently.
+    const [quotes, inventoryMatches, customers] = await Promise.all([
       allAsync(
         `SELECT * FROM quotes
          WHERE LOWER(customerName) LIKE ? OR LOWER(customerEmail) LIKE ? OR customerPhone LIKE ?
@@ -57,8 +57,20 @@ router.get('/search', async (req, res) => {
          ORDER BY inv.updatedAt DESC LIMIT 50`,
         [term]
       ),
+      // The klantenlijst holds the same personal data as the quotes, in its own record.
+      allAsync(
+        `SELECT * FROM customers
+         WHERE LOWER(name) LIKE ? OR LOWER(email) LIKE ? OR phone LIKE ?
+            OR LOWER(vatNumber) LIKE ? OR LOWER(company) LIKE ?
+         ORDER BY customerNumber LIMIT 50`,
+        [term, term, `%${query}%`, term, term]
+      ),
     ]);
-    res.json({ quotes: quotes.map(toSummary), inventoryMatches });
+    res.json({
+      quotes: quotes.map(toSummary),
+      inventoryMatches,
+      customers: customers.map((c) => ({ ...c, number: formatCustomerNumber(c) })),
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -69,12 +81,21 @@ router.get('/search', async (req, res) => {
 router.get('/export', async (req, res) => {
   try {
     const ids = (req.query.ids || '').split(',').map((id) => id.trim()).filter(Boolean);
-    if (ids.length === 0) {
-      return res.status(400).json({ error: 'ids is verplicht (comma-gescheiden lijst van offerte-id\'s)' });
+    const customerIds = (req.query.customerIds || '').split(',').map((id) => id.trim()).filter(Boolean);
+    if (ids.length === 0 && customerIds.length === 0) {
+      return res.status(400).json({ error: 'ids of customerIds is verplicht (comma-gescheiden lijst van offerte- of klant-id\'s)' });
     }
-    const placeholders = ids.map(() => '?').join(', ');
-    const quotes = await allAsync(`SELECT * FROM quotes WHERE id IN (${placeholders})`, ids);
-    const exportData = quotes.map((q) => ({ ...q, configuration: JSON.parse(q.configuration || '{}') }));
+    const quotes = ids.length
+      ? await allAsync(`SELECT * FROM quotes WHERE id IN (${ids.map(() => '?').join(', ')})`, ids)
+      : [];
+    const quoteData = quotes.map((q) => ({ ...q, configuration: JSON.parse(q.configuration || '{}') }));
+    // With clients from the klantenlijst selected, both go in the file; offers only gives
+    // the same plain list of offers as before the klantenlijst existed.
+    let exportData = quoteData;
+    if (customerIds.length) {
+      const customers = await allAsync(`SELECT * FROM customers WHERE id IN (${customerIds.map(() => '?').join(', ')})`, customerIds);
+      exportData = { klanten: customers.map((c) => ({ klantnummer: formatCustomerNumber(c), ...c })), offertes: quoteData };
+    }
 
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="klantgegevens-${new Date().toISOString().slice(0, 10)}.json"`);
@@ -89,7 +110,7 @@ router.get('/export', async (req, res) => {
 // figures, the vehicle, status, and date are deliberately kept so aggregate reporting
 // (revenue by month/branch) stays accurate; only what identifies the person is removed.
 // customerName can't be NULLed (NOT NULL column) so it gets a placeholder instead.
-const ANONYMIZED_NAME = 'Verwijderd op verzoek (GDPR)';
+const ANONYMIZED_NAME = ANONYMIZED_CUSTOMER_NAME;
 
 router.post('/anonymize', async (req, res) => {
   try {
@@ -106,7 +127,7 @@ router.post('/anonymize', async (req, res) => {
       await runAsync(
         `UPDATE quotes SET customerName = ?, customerEmail = NULL, customerPhone = NULL, customerCompany = NULL,
           customerVatNumber = NULL, customerStreet = NULL, customerPostalCode = NULL, customerCity = NULL,
-          notes = NULL, acceptedByName = NULL, updatedAt = CURRENT_TIMESTAMP
+          notes = NULL, acceptedByName = NULL, customerId = NULL, updatedAt = CURRENT_TIMESTAMP
          WHERE id = ?`,
         [ANONYMIZED_NAME, id]
       );
@@ -116,7 +137,7 @@ router.post('/anonymize', async (req, res) => {
         entityType: 'quote',
         entityId: id,
         action: 'gdpr_anonymized',
-        details: { fieldsCleared: ['customerName', 'customerEmail', 'customerPhone', 'customerCompany', 'customerVatNumber', 'customerStreet', 'customerPostalCode', 'customerCity', 'notes', 'acceptedByName'] },
+        details: { fieldsCleared: ['customerName', 'customerEmail', 'customerPhone', 'customerCompany', 'customerVatNumber', 'customerStreet', 'customerPostalCode', 'customerCity', 'notes', 'acceptedByName', 'customerId'] },
         user: req.user,
       });
       anonymized += 1;
@@ -155,6 +176,32 @@ router.post('/anonymize-inventory', async (req, res) => {
     }
 
     res.json({ anonymized });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Removes clients from the klantenlijst for good — the klantenlijst half of an erasure
+// request. Their offers stay but are no longer linked to them; erase those through
+// /anonymize above.
+router.post('/anonymize-customers', async (req, res) => {
+  try {
+    const { customerIds } = req.body;
+    if (!Array.isArray(customerIds) || customerIds.length === 0) {
+      return res.status(400).json({ error: 'customerIds is verplicht en moet minstens 1 klant bevatten' });
+    }
+
+    let removed = 0;
+    for (const id of customerIds) {
+      const customer = await getAsync('SELECT id FROM customers WHERE id = ?', [id]);
+      if (!customer) continue;
+      await runAsync('UPDATE quotes SET customerId = NULL WHERE customerId = ?', [id]);
+      await runAsync('DELETE FROM customers WHERE id = ?', [id]);
+      await logAudit({ entityType: 'customer', entityId: id, action: 'gdpr_deleted', user: req.user });
+      removed += 1;
+    }
+
+    res.json({ removed });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
