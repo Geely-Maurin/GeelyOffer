@@ -1,12 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { api, formatDate } from '../utils/api'
 import CustomerModal from './CustomerModal'
+import { useAuth } from '../context/AuthContext'
 
 const LIMIT = 25
 
 // The klantenlijst: every client with their klantnummer. Any rep can search, add and edit
 // clients here, and start a new offer for one.
 function CustomerList({ onNewQuote }) {
+  const { user } = useAuth()
+  // The Excel export is for beheerders only (see routes/customers.js)
+  const canExport = user?.role === 'admin'
   const [customers, setCustomers] = useState([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -57,6 +61,9 @@ function CustomerList({ onNewQuote }) {
             <h2 className="section-title" style={{ marginBottom: 0 }}>Klantenlijst</h2>
           </div>
           <div className="btn-group" style={{ margin: 0 }}>
+            {canExport && (
+              <a className="btn btn-outline" href={api.customersExcelUrl()}>Exporteer klantenlijst (Excel)</a>
+            )}
             <button className="btn btn-primary" onClick={() => setOpenCustomerId(null)}>
               + Nieuwe klant
             </button>

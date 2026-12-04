@@ -175,6 +175,10 @@ export const api = {
   async deleteCustomer(id) {
     return request(`/customers/${id}`, { method: 'DELETE' })
   },
+  // Beheerders only: the whole klantenlijst as an Excel table
+  customersExcelUrl() {
+    return `${API_BASE_URL}/customers/export.xlsx`
+  },
   // Managers only: all offers as a filterable Excel table, plus a tab with the totals
   quotesExcelUrl() {
     return `${API_BASE_URL}/quotes/export.xlsx`

@@ -1130,7 +1130,7 @@ describe('server integration', () => {
     }
   });
 
-  test('only a beheerder can remove an offer: not its salesperson, not a sales manager', async () => {
+  test('only a beheerder can remove an offer or export the klantenlijst: not a salesperson, not a sales manager', async () => {
     const adminLogin = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1176,5 +1176,19 @@ describe('server integration', () => {
     const log = await (await fetch(`${BASE_URL}/api/audit-log?entityType=quote&entityId=${quote.id}`, { headers: { Cookie: adminCookie } })).json();
     const entries = log.entries || log;
     assert.ok(entries.some((e) => e.action === 'deleted'), 'the removal is in the logboek');
+
+    // The klantenlijst's Excel export is for beheerders only as well.
+    const exportAs = (cookie) => fetch(`${BASE_URL}/api/customers/export.xlsx`, { headers: { Cookie: cookie } });
+    assert.equal((await exportAs(repCookie)).status, 403, 'a rep cannot export the klantenlijst');
+    assert.equal((await exportAs(managerCookie)).status, 403, 'a sales manager cannot export the klantenlijst');
+    const exportRes = await exportAs(adminCookie);
+    assert.equal(exportRes.status, 200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(Buffer.from(await exportRes.arrayBuffer()));
+    const sheet = workbook.getWorksheet('Klanten');
+    assert.equal(sheet.getRow(1).getCell(1).value, 'Klantnummer');
+    const names = [];
+    sheet.eachRow((row, n) => { if (n > 1) names.push(row.getCell(3).value); });
+    assert.ok(names.includes('Blijft Staan'), 'the client made with the offer is in the export');
   });
 });

@@ -27,6 +27,7 @@ const ACTION_LABELS = {
   password_reset: 'Wachtwoord gereset',
   deleted: 'Verwijderd',
   updated: 'Gewijzigd',
+  exported: 'Geëxporteerd (Excel)',
   gdpr_deleted: 'Uit klantenlijst gewist (GDPR)',
 }
 
@@ -109,6 +110,8 @@ function describeDetails(entry) {
       return d.fieldsCleared?.length
         ? `Gewist: ${d.fieldsCleared.map((f) => FIELD_LABELS[f] || f).join(', ')}`
         : 'Persoonsgegevens gewist'
+    case 'exported':
+      return `${d.count ?? 0} klant(en)`
     case 'updated':
       return d.fields?.length ? `Gewijzigd: ${d.fields.map((f) => FIELD_LABELS[f] || f).join(', ')}` : '—'
     case 'accepted_online':

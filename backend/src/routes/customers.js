@@ -3,6 +3,7 @@ import { allAsync, getAsync, runAsync } from '../database/init.js';
 import { requireAuth, requireManager, blockPendingPasswordChange } from '../middleware/auth.js';
 import { logAudit } from '../utils/auditLog.js';
 import { formatQuoteNumber } from '../utils/quoteNumber.js';
+import { buildCustomersWorkbook } from '../utils/customersWorkbook.js';
 import {
   formatCustomerNumber,
   customerNumberSearch,
@@ -78,6 +79,31 @@ router.get('/', async (req, res) => {
       limit,
       totalPages: Math.max(1, Math.ceil(totalRow.count / limit)),
     });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// The whole klantenlijst as an Excel file — beheerders only (role 'admin', not sales
+// managers): it is every client's personal data in one portable file. Logged in the
+// logboek (how many clients, not who).
+router.get('/export.xlsx', async (req, res) => {
+  try {
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Enkel een beheerder kan de klantenlijst exporteren' });
+    }
+    const customers = await allAsync(
+      `SELECT c.*,
+         (SELECT COUNT(*) FROM quotes q WHERE q.customerId = c.id) AS quoteCount,
+         (SELECT COUNT(*) FROM quotes q WHERE q.customerId = c.id AND q.status = 'accepted') AS acceptedCount,
+         (SELECT MAX(q.createdAt) FROM quotes q WHERE q.customerId = c.id) AS lastQuoteAt
+       FROM customers c ORDER BY c.customerNumber`
+    );
+    const buffer = await buildCustomersWorkbook(customers);
+    await logAudit({ entityType: 'customer', entityId: 'klantenlijst', action: 'exported', details: { count: customers.length }, user: req.user });
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="klantenlijst-${new Date().toISOString().slice(0, 10)}.xlsx"`);
+    res.send(Buffer.from(buffer));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
