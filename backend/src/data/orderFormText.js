@@ -51,6 +51,8 @@ export const LABELS = {
   netTotal: 'NETTO TOTAAL',
   vatAmount: 'Btw-bedrag',
   totalExclVat: 'Totaal excl btw',
+  tradeInDeduction: 'Overname inruilwagen',
+  saldo: 'SALDO',
   tradeIn: 'OVERNAME',
   tradeInMake: 'Merk',
   tradeInModel: 'Model',

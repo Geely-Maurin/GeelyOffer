@@ -83,7 +83,7 @@ function AcceptQuotePage({ token }) {
                       <span className="price-value price-value--discount">-{formatPrice(summary.tradeInValue)}</span>
                     </div>
                     <div className="price-row total">
-                      <span>Te betalen na inruil</span>
+                      <span>Saldo</span>
                       <span>{formatPrice(netAmount)}</span>
                     </div>
                   </>

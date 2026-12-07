@@ -601,7 +601,10 @@ function drawNotesCard(doc, flow, { quote, t }) {
 function drawTotalsCard(doc, flow, { quote, t }) {
   const { labels } = t;
   const padding = 16;
-  const height = 164;
+  // With an inruilwagen, the card goes on past the net total: the trade-in amount comes
+  // off and a second navy bar shows the SALDO, what the customer still has to pay.
+  const hasTradeIn = !!quote.tradeInEnabled && quote.tradeInValue > 0;
+  const height = hasTradeIn ? 164 + 64 : 164;
   flow.ensure(height);
   const top = flow.y;
   const innerLeft = PAGE_LEFT + padding;
@@ -629,6 +632,17 @@ function drawTotalsCard(doc, flow, { quote, t }) {
   y += 14;
   put(doc, labels.totalExclVat, innerLeft, y, { size: 9, color: MUTED });
   putRight(doc, formatPrice(quote.subtotal), innerRight, y, { size: 9, color: MUTED });
+
+  if (hasTradeIn) {
+    y += 22;
+    doc.save().lineWidth(1).moveTo(innerLeft, y - 6).lineTo(innerRight, y - 6).stroke(RULE).restore();
+    put(doc, labels.tradeInDeduction, innerLeft, y + 2, { size: 10, color: BODY });
+    putRight(doc, `- ${formatPrice(quote.tradeInValue)}`, innerRight, y + 2, { size: 10, color: BODY });
+    y += 22;
+    doc.save().roundedRect(innerLeft - 6, y, innerRight - innerLeft + 12, bandHeight, 5).fill(NAVY).restore();
+    put(doc, labels.saldo, innerLeft + 4, y + 9, { font: 'Inter-Bold', size: 11, color: '#FFF', spacing: 0.5 });
+    putRight(doc, formatPrice(Math.max(0, quote.totalPrice - quote.tradeInValue)), innerRight - 4, y + 7.5, { font: 'Inter-Bold', size: 13, color: '#FFF' });
+  }
   flow.y += height + 16;
 }
 

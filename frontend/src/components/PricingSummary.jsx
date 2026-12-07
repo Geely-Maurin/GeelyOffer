@@ -58,7 +58,7 @@ function PricingSummary({ pricing, tradeInValue = 0 }) {
             <span className="price-value price-value--discount">-{formatPrice(tradeInValue)}</span>
           </div>
           <div className="price-row total">
-            <span>Te betalen na inruil</span>
+            <span>Saldo</span>
             <span>{formatPrice(Math.max(0, pricing.total - tradeInValue))}</span>
           </div>
         </>

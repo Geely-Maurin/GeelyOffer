@@ -42,6 +42,8 @@ const LABELS = {
   netTotal: 'TOTAL NET',
   vatAmount: 'Montant de la TVA',
   totalExclVat: 'Total hors TVA',
+  tradeInDeduction: 'Reprise du véhicule',
+  saldo: 'SOLDE',
   tradeIn: 'REPRISE',
   tradeInMake: 'Marque',
   tradeInModel: 'Modèle',
