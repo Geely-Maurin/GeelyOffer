@@ -464,7 +464,8 @@ function drawCustomerCard(doc, flow, { quote, t }) {
     [labels.customerStreet, quote.customerStreet],
     [labels.customerCity, [quote.customerPostalCode, quote.customerCity].filter(Boolean).join(' ')],
     [labels.customerContact, [quote.customerEmail, quote.customerPhone].filter(Boolean).join('   ·   ')],
-    [labels.customerVat, isCompany ? quote.customerVatNumber : ''],
+    // No BTW-nummer, no BTW line: it would otherwise print as an empty fill-in line.
+    isCompany && quote.customerVatNumber ? [labels.customerVat, quote.customerVatNumber] : null,
   ].filter(Boolean);
 
   const height = padding + 22 + rows.length * rowHeight + padding - 6;

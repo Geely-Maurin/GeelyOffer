@@ -57,6 +57,21 @@ test('a bigger own discount comes out of the dealer profit, Geely stays the same
   assert.equal(f['WINST / VERLIES'], 1073.05);
 });
 
+test('BTW-nummer is always on the sheet, "Particulier" when there is none', async () => {
+  const vatCell = async (quoteFields) => {
+    const data = e5Quote('bms', 5371.90);
+    data.quote = { ...data.quote, ...quoteFields };
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await buildCalculationSheet(data));
+    let value;
+    workbook.worksheets[0].eachRow((row) => { if (row.getCell(1).value === 'BTW-NUMMER') value = row.getCell(2).value; });
+    return value;
+  };
+  assert.equal(await vatCell({ customerType: 'bedrijf', customerVatNumber: 'BE0123456749' }), 'BE0123456749');
+  assert.equal(await vatCell({ customerType: 'bedrijf', customerVatNumber: null }), 'Particulier');
+  assert.equal(await vatCell({ customerType: 'particulier' }), 'Particulier');
+});
+
 test('deal types follow the BMS overview per model', () => {
   assert.equal(isDealTypeAllowed('fleet_1_49', MONJARO), false);
   assert.equal(isDealTypeAllowed('bms', MONJARO), true);

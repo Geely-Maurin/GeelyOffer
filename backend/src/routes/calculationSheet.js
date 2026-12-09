@@ -146,6 +146,8 @@ export async function buildCalculationSheet({ quote, vehicle, items, catalog }) 
   info('NAAM KLANT', customerLabel(quote));
   info('ADRES', customerAddress(quote));
   info('EMAILADRES', quote.customerEmail);
+  // Always shown here: a client without a BTW-nummer is a particulier.
+  info('BTW-NUMMER', (quote.customerType === 'bedrijf' && quote.customerVatNumber) || 'Particulier');
   info('OFFERTENUMMER', formatQuoteNumber(quote));
   info('VERKOPER', [quote.createdByName, quote.branchName].filter(Boolean).join(' - '));
   info('MODEL', vehicle.name);
