@@ -23,6 +23,7 @@ const tempDbPath = path.join(os.tmpdir(), `geely-e2dup-test-${Date.now()}.db`);
 let serverProcess;
 
 async function startServer() {
+  const firstBoot = !fs.existsSync(tempDbPath);
   serverProcess = spawn(process.execPath, [SERVER_ENTRY], {
     env: {
       ...process.env,
@@ -33,13 +34,18 @@ async function startServer() {
       ADMIN_PASSWORD,
       NODE_ENV: 'development',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
+  let output = '';
+  serverProcess.stdout.on('data', (chunk) => { output += chunk; });
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
     try {
-      if ((await fetch(`${BASE_URL}/health`)).ok) {
-        // Boot-time seeders run asynchronously after the server starts listening.
+      // Boot-time seeders (and the bootstrap admin) run asynchronously after the server
+      // starts listening, and take a few seconds on a slow machine. On the first boot, wait
+      // for the server to report the admin account (polling the login instead would count
+      // as failed attempts and lock it out), then give the last seeders a moment.
+      if ((await fetch(`${BASE_URL}/health`)).ok && (!firstBoot || output.includes('Created initial admin account'))) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         return;
       }

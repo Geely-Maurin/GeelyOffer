@@ -12,6 +12,7 @@ import { PDF, resolveLang } from '../i18n/translate.js';
 import { formatQuoteNumber } from '../utils/quoteNumber.js';
 import { DEAL_TYPES, isDealTypeAllowed } from '../data/dealTypes.js';
 import { stockPurchasePrice } from '../utils/stockLink.js';
+import { validateTradeInVat, resolveTradeInVat } from '../data/tradeInVat.js';
 import { normalizeVatNumber, normalizePhone, phoneMatchSql, linkQuoteToCustomer, customerFieldsFromQuote } from '../utils/customers.js';
 
 // Next 0-based offer number — assigned once, at creation, from the current max. Not
@@ -575,11 +576,12 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'tradeInValue must be a non-negative number' });
     }
     if (tradeInEnabled) {
-      const tradeInDetailsError = validateTradeInDetails(tradeInYear, tradeInMileage);
+      const tradeInDetailsError = validateTradeInDetails(tradeInYear, tradeInMileage) || validateTradeInVat(req.body);
       if (tradeInDetailsError) {
         return res.status(400).json({ error: tradeInDetailsError });
       }
     }
+    const tradeInVat = tradeInEnabled ? resolveTradeInVat({ ...req.body, tradeInValue }) : null;
 
     const vehicle = await getAsync('SELECT * FROM vehicles WHERE id = ?', [selectedVehicleId]);
     if (!vehicle) {
@@ -671,9 +673,15 @@ router.post('/', async (req, res) => {
         tradeInEnabled ? (tradeInModel || null) : null,
         tradeInEnabled ? (tradeInYear || null) : null,
         tradeInEnabled ? (tradeInMileage || null) : null,
-        tradeInEnabled ? tradeInValue : 0,
+        tradeInEnabled ? tradeInVat.tradeInValue : 0,
       ]
     );
+    if (tradeInVat) {
+      await runAsync(
+        'UPDATE quotes SET tradeInVatType = ?, tradeInPriceBasis = ?, tradeInValueExclVat = ? WHERE id = ?',
+        [tradeInVat.tradeInVatType, tradeInVat.tradeInPriceBasis, tradeInVat.tradeInValueExclVat, id]
+      );
+    }
 
     if (isUsed) {
       await runAsync('UPDATE quotes SET isUsed = 1, usedMileage = ?, usedFirstRegistration = ? WHERE id = ?', [usedMileage, usedFirstRegistration, id]);
@@ -901,11 +909,15 @@ router.put('/:id', async (req, res) => {
     // fields) would mean an edit that never touches the trade-in at all — fixing a typo in
     // the customer's name, say — gets rejected by a field it never submitted.
     if (resolvedTradeInEnabled) {
-      const tradeInDetailsError = validateTradeInDetails(tradeInYear, tradeInMileage);
+      const tradeInDetailsError = validateTradeInDetails(tradeInYear, tradeInMileage) || validateTradeInVat(req.body);
       if (tradeInDetailsError) {
         return res.status(400).json({ error: tradeInDetailsError });
       }
     }
+    // Falls back to the saved regime for whatever this request leaves out.
+    const tradeInVat = resolvedTradeInEnabled
+      ? resolveTradeInVat({ ...req.body, tradeInValue: resolvedTradeInValue }, quote)
+      : { tradeInVatType: null, tradeInPriceBasis: null, tradeInValue: 0, tradeInValueExclVat: null };
 
     const basePrice = quote.basePrice;
     // Needed on every save (not just when accessories are resubmitted) since pricing —
@@ -1009,7 +1021,7 @@ router.put('/:id', async (req, res) => {
         resolvedTradeInEnabled ? (tradeInModel !== undefined ? tradeInModel : quote.tradeInModel) : null,
         resolvedTradeInEnabled ? (tradeInYear !== undefined ? tradeInYear : quote.tradeInYear) : null,
         resolvedTradeInEnabled ? (tradeInMileage !== undefined ? tradeInMileage : quote.tradeInMileage) : null,
-        resolvedTradeInEnabled ? resolvedTradeInValue : 0,
+        resolvedTradeInEnabled ? tradeInVat.tradeInValue : 0,
         notes !== undefined ? notes : quote.notes,
         language !== undefined ? language : quote.language,
         finalStatus,
@@ -1018,6 +1030,10 @@ router.put('/:id', async (req, res) => {
       ]
     );
 
+    await runAsync(
+      'UPDATE quotes SET tradeInVatType = ?, tradeInPriceBasis = ?, tradeInValueExclVat = ? WHERE id = ?',
+      [tradeInVat.tradeInVatType, tradeInVat.tradeInPriceBasis, tradeInVat.tradeInValueExclVat, quoteId]
+    );
     if (quote.isUsed) {
       await runAsync('UPDATE quotes SET usedMileage = ?, usedFirstRegistration = ? WHERE id = ?', [resolvedUsedMileage, resolvedUsedFirstRegistration, quoteId]);
     }

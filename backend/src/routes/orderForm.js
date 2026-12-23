@@ -4,6 +4,7 @@ import { getAsync, allAsync } from '../database/init.js';
 import { formatPrice } from '../utils/pricing.js';
 import { requireAuth, blockPendingPasswordChange } from '../middleware/auth.js';
 import { formatQuoteNumber } from '../utils/quoteNumber.js';
+import { tradeInAmounts, tradeInLegal } from '../data/tradeInVat.js';
 import { loadQuoteForPdf, registerFonts, resolveExteriorImagePath, LOGO_PATH, LOGO_ASPECT, SELLER_COMPANY } from './pdf.js';
 import { ORDER_FORM_TEXT_NL, STANDARD_UPHOLSTERY } from '../data/orderFormText.js';
 import { ORDER_FORM_TEXT_FR } from '../data/orderFormText.fr.js';
@@ -599,17 +600,59 @@ function drawNotesCard(doc, flow, { quote, t }) {
   flow.y += height + 16;
 }
 
-function drawTotalsCard(doc, flow, { quote, t }) {
+// The trade-in part of the totals card for a quote with a Margewagen / BTW-wagen: the
+// "Inruilprijs incl. 21% BTW …" line with its amount, the legal lines in small type, the
+// SALDO bar and, for a BTW-wagen, footnotes (1) (amount excl. BTW and incl. 21% BTW on 50%
+// of the maatstaf van heffing) and (2) — see data/tradeInVat.js. Laid out once to measure
+// it, then drawn: each entry is { kind, lines, y, amount }.
+function layoutTradeInLegal(doc, amounts, L, innerLeft, innerRight) {
+  const isBtw = amounts.vatType === 'btw';
+  const width = innerRight - innerLeft;
+  const amountWidth = 80;
+  const heading = { font: 'Inter-Bold', size: 10 };
+  const small = { font: 'Inter', size: 8 };
+  const note = { font: 'Inter', size: 7.5 };
+  const entries = [];
+  let y = 0;
+  // marker: a footnote reference drawn small right after the text, like "(2)" after SALDO,
+  // with room kept for it on the last line.
+  const add = (kind, text, style, { amount, indent = 0, after = 3, leading, marker } = {}) => {
+    const lineWidth = width - indent - (amount !== undefined ? amountWidth : 0);
+    const lines = wrapText(doc, text, lineWidth - (marker ? 16 : 0), style);
+    const lh = leading || style.size + 2.5;
+    entries.push({ kind, lines, y, amount, indent, style, lh, marker });
+    y += lines.length * lh + after;
+  };
+  add('heading', L.heading, heading, { amount: amounts.incl, after: 5, leading: 13, marker: isBtw ? '(1)' : null });
+  add('text', L.ownership, small);
+  if (isBtw) add('text', L.halfVat, small);
+  y += 6;
+  entries.push({ kind: 'saldo', y });
+  y += 30 + 8;
+  if (isBtw) {
+    add('text', L.note1, note, { after: 2 });
+    add('text', L.note1Excl, note, { amount: amounts.excl, indent: 12, after: 2 });
+    add('text', L.note1HalfVat, note, { amount: amounts.inclHalfVat, indent: 12, after: 3 });
+    add('text', L.note2, note, { after: 0 });
+  }
+  return { entries, height: y };
+}
+
+function drawTotalsCard(doc, flow, { quote, t, lang }) {
   const { labels } = t;
   const padding = 16;
   // With an inruilwagen, the card goes on past the net total: the trade-in amount comes
   // off and a second navy bar shows the SALDO, what the customer still has to pay.
   const hasTradeIn = !!quote.tradeInEnabled && quote.tradeInValue > 0;
-  const height = hasTradeIn ? 164 + 64 : 164;
-  flow.ensure(height);
-  const top = flow.y;
   const innerLeft = PAGE_LEFT + padding;
   const innerRight = PAGE_RIGHT - padding;
+  // With a Margewagen / BTW-wagen picked, the trade-in lines follow the legal wording.
+  const amounts = tradeInAmounts(quote);
+  const L = amounts?.vatType ? tradeInLegal(lang) : null;
+  const legal = L ? layoutTradeInLegal(doc, amounts, L, innerLeft, innerRight) : null;
+  const height = !hasTradeIn ? 164 : legal ? 164 + 22 + legal.height : 164 + 64;
+  flow.ensure(height);
+  const top = flow.y;
   panel(doc, PAGE_LEFT, top, CONTENT_WIDTH, height);
   kicker(doc, labels.totals, innerLeft, top + padding);
 
@@ -634,7 +677,30 @@ function drawTotalsCard(doc, flow, { quote, t }) {
   put(doc, labels.totalExclVat, innerLeft, y, { size: 9, color: MUTED });
   putRight(doc, formatPrice(quote.subtotal), innerRight, y, { size: 9, color: MUTED });
 
-  if (hasTradeIn) {
+  if (legal) {
+    y += 22;
+    doc.save().lineWidth(1).moveTo(innerLeft, y - 6).lineTo(innerRight, y - 6).stroke(RULE).restore();
+    const base = y + 2;
+    for (const entry of legal.entries) {
+      if (entry.kind === 'saldo') {
+        const bandY = base + entry.y;
+        doc.save().roundedRect(innerLeft - 6, bandY, innerRight - innerLeft + 12, bandHeight, 5).fill(NAVY).restore();
+        const saldoLabel = put(doc, L.saldo, innerLeft + 4, bandY + 9, { font: 'Inter-Bold', size: 11, color: '#FFF', spacing: 0.5 });
+        if (amounts.vatType === 'btw') put(doc, '(2)', innerLeft + 4 + saldoLabel + 4, bandY + 11, { size: 8, color: '#FFF' });
+        putRight(doc, formatPrice(Math.max(0, quote.totalPrice - quote.tradeInValue)), innerRight - 4, bandY + 7.5, { font: 'Inter-Bold', size: 13, color: '#FFF' });
+        continue;
+      }
+      const color = entry.kind === 'heading' ? INK : BODY;
+      entry.lines.forEach((line, i) => {
+        const lineY = base + entry.y + i * entry.lh;
+        const w = put(doc, line, innerLeft + entry.indent, lineY, { ...entry.style, color });
+        if (entry.marker && i === entry.lines.length - 1) put(doc, entry.marker, innerLeft + entry.indent + w + 4, lineY + 2, { size: 8, color });
+      });
+      if (entry.amount !== undefined) {
+        putRight(doc, formatPrice(entry.amount), innerRight, base + entry.y, { ...entry.style, color });
+      }
+    }
+  } else if (hasTradeIn) {
     y += 22;
     doc.save().lineWidth(1).moveTo(innerLeft, y - 6).lineTo(innerRight, y - 6).stroke(RULE).restore();
     put(doc, labels.tradeInDeduction, innerLeft, y + 2, { size: 10, color: BODY });
@@ -647,12 +713,20 @@ function drawTotalsCard(doc, flow, { quote, t }) {
   flow.y += height + 16;
 }
 
+// Only drawn when the offer has an inruilwagen: without one, an empty OVERNAME block just
+// raises the question whether a trade-in is missing.
 function drawTradeInCard(doc, flow, { quote, t, lang }) {
   const { labels } = t;
   const hasTradeIn = !!quote.tradeInEnabled;
+  if (!hasTradeIn) return;
   const value = (v) => (hasTradeIn && v !== null && v !== undefined && v !== '' ? String(v) : '');
   const mileage = hasTradeIn && quote.tradeInMileage ? `${Number(quote.tradeInMileage).toLocaleString(LOCALE[lang])} km` : '';
   const amount = hasTradeIn && quote.tradeInValue > 0 ? formatPrice(quote.tradeInValue) : '';
+  // BTW-wagen: the excl. amount and the BTW in it; margewagen: no BTW stated separately.
+  const amounts = tradeInAmounts(quote);
+  const marginScheme = tradeInLegal(lang).marginScheme;
+  const exclAmount = amounts?.vatType === 'btw' ? formatPrice(amounts.excl) : amounts?.vatType === 'marge' ? marginScheme : '';
+  const vatAmount = amounts?.vatType === 'btw' ? formatPrice(amounts.vat) : amounts?.vatType === 'marge' ? marginScheme : '';
 
   const padding = 16;
   const cols = { l1: PAGE_LEFT + padding, v1: PAGE_LEFT + 140, l2: PAGE_LEFT + 290, v2: PAGE_LEFT + 375 };
@@ -667,7 +741,7 @@ function drawTradeInCard(doc, flow, { quote, t, lang }) {
   ];
   const amountRows = [
     [labels.tradeInAmountInclVat, amount],
-    [labels.tradeInAmountExclVat, '', labels.tradeInVatAmount, ''],
+    [labels.tradeInAmountExclVat, exclAmount, labels.tradeInVatAmount, vatAmount],
   ];
   const rowHeight = 24;
   const amountRowHeight = 30;
@@ -975,7 +1049,7 @@ function renderOrderForm(doc, { quote, vehicle, items, branch, catalog }) {
   drawModelCard(doc, flow, { quote, vehicle, items, t, lang });
   drawOptionsTable(doc, flow, { quote, vehicle, classified, t, lang });
   drawNotesCard(doc, flow, { quote, t });
-  drawTotalsCard(doc, flow, { quote, t });
+  drawTotalsCard(doc, flow, { quote, t, lang });
   drawTradeInCard(doc, flow, { quote, t, lang });
   drawDeliveryLines(doc, flow, { t });
 

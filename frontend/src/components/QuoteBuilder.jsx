@@ -15,6 +15,7 @@ import UsedCarFields, { usedCarComplete, usedCarPayload } from './UsedCarFields'
 import StockLookup from './StockLookup'
 import CustomerForm from './CustomerForm'
 import TradeInForm from './TradeInForm'
+import { TRADE_IN_DEFAULTS, tradeInVatTypeMissing } from '../utils/tradeInVat'
 import MissingCustomerInfoModal from './MissingCustomerInfoModal'
 import { VEHICLE_IMAGES, colorFrontImageFor, VEHICLE_STANDARD_COLOR_IMAGES, STANDARD_PAINT_NAME, VEHICLE_REAR_IMAGES, VEHICLE_INTERIOR_IMAGES, VEHICLE_UPHOLSTERY_IMAGES } from '../utils/vehicleImages'
 
@@ -70,6 +71,7 @@ function QuoteBuilder({ onQuoteCreated, initialCustomer = null }) {
     tradeInYear: '',
     tradeInMileage: '',
     tradeInValue: 0,
+    ...TRADE_IN_DEFAULTS,
   })
   // "Showroomaanbieding" mode: a throwaway floor sheet with no customer step and no offer
   // number, auto-deleted server-side ~2h after creation. Switching mode restarts the flow.
@@ -220,6 +222,11 @@ function QuoteBuilder({ onQuoteCreated, initialCustomer = null }) {
     const missing = missingCustomerFields(customerInfo)
     if (missing.length > 0) {
       setMissingFields(missing)
+      setStep(4)
+      return
+    }
+    if (tradeInVatTypeMissing(tradeIn)) {
+      setError('Kies bij de inruilwagen of het een margewagen of een BTW-wagen is.')
       setStep(4)
       return
     }

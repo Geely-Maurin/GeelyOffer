@@ -9,6 +9,7 @@ import { missingCustomerFields } from '../utils/customerInfo'
 import { useAuth } from '../context/AuthContext'
 import CustomerForm from './CustomerForm'
 import TradeInForm from './TradeInForm'
+import { TRADE_IN_DEFAULTS, tradeInVatTypeMissing } from '../utils/tradeInVat'
 import MissingCustomerInfoModal from './MissingCustomerInfoModal'
 import AccessoriesSelector from './AccessoriesSelector'
 import PricingSummary from './PricingSummary'
@@ -46,6 +47,7 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
   const [tradeIn, setTradeIn] = useState({
     tradeInEnabled: false, tradeInMake: '', tradeInModel: '',
     tradeInYear: '', tradeInMileage: '', tradeInValue: 0,
+    ...TRADE_IN_DEFAULTS,
   })
   const [pricing, setPricing] = useState(null)
   // The quote's status as it was when THIS edit session loaded — not the live `status`
@@ -152,6 +154,9 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
           tradeInYear: quote.tradeInYear || '',
           tradeInMileage: quote.tradeInMileage || '',
           tradeInValue: quote.tradeInValue || 0,
+          tradeInVatType: quote.tradeInVatType || '',
+          tradeInPriceBasis: quote.tradeInPriceBasis || 'incl',
+          tradeInValueExclVat: quote.tradeInValueExclVat ?? null,
         })
       } catch (err) {
         if (!cancelled) setError('Kon offerte niet laden: ' + err.message)
@@ -206,6 +211,10 @@ function QuoteEditor({ quoteId, onClose, onSaved }) {
     }
     if (isUsed && !usedCarComplete(usedCar)) {
       setError('Vul de km-stand en de 1ste inschrijving van de tweedehands wagen in.')
+      return
+    }
+    if (tradeInVatTypeMissing(tradeIn)) {
+      setError('Kies bij de inruilwagen of het een margewagen of een BTW-wagen is.')
       return
     }
     try {

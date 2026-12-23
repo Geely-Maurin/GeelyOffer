@@ -1063,6 +1063,12 @@ export function initializeDatabase() {
     addColumnIfMissing(database, 'quotes', 'tradeInYear', 'INTEGER');
     addColumnIfMissing(database, 'quotes', 'tradeInMileage', 'INTEGER');
     addColumnIfMissing(database, 'quotes', 'tradeInValue', 'REAL DEFAULT 0');
+    // BTW-regime of the inruilwagen — see data/tradeInVat.js. 'marge' or 'btw' (NULL on
+    // quotes from before it could be picked); for a BTW-wagen, whether the price was entered
+    // incl. or excl. BTW, and the excl. amount. tradeInValue stays the amount incl. BTW.
+    addColumnIfMissing(database, 'quotes', 'tradeInVatType', 'TEXT');
+    addColumnIfMissing(database, 'quotes', 'tradeInPriceBasis', 'TEXT');
+    addColumnIfMissing(database, 'quotes', 'tradeInValueExclVat', 'REAL');
     // Online acceptance: a hashed, single-use-per-send token (same scheme as the
     // password-reset flow in routes/auth.js) lets a customer accept an offer from the
     // e-mailed link without an account. Re-sending the e-mail issues a fresh token,

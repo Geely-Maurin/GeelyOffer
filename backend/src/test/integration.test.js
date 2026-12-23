@@ -911,6 +911,60 @@ describe('server integration', () => {
     assert.equal(roeselare.email, 'verkoop.roeselare@geely-maurin.be');
   });
 
+  test('an inruilwagen is stored as margewagen or BTW-wagen, with the other amount at 21%', async () => {
+    const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    const cookie = extractCookie(loginRes);
+    const headers = { 'Content-Type': 'application/json', Cookie: cookie };
+
+    const created = await fetch(`${BASE_URL}/api/quotes`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        customerName: 'BTW Inruil',
+        selectedVehicleId: 'starray-emi-max-plus',
+        configuration: { vehicleName: 'Starray EM-i', vehicleModel: 'MAX+' },
+        accessories: [],
+        tradeInEnabled: true,
+        tradeInMake: 'BMW',
+        tradeInModel: '320d',
+        tradeInVatType: 'btw',
+        tradeInPriceBasis: 'excl',
+        tradeInValueExclVat: 4132.23,
+        tradeInValue: 4999.99,
+      }),
+    });
+    assert.equal(created.status, 201);
+    const { id } = await created.json();
+    const get = async () => (await fetch(`${BASE_URL}/api/quotes/${id}`, { headers })).json();
+    let quote = await get();
+    assert.equal(quote.tradeInVatType, 'btw');
+    assert.equal(quote.tradeInPriceBasis, 'excl');
+    assert.equal(quote.tradeInValueExclVat, 4132.23);
+    assert.equal(quote.tradeInValue, 5000);
+
+    for (const path of ['pdf', 'order-form']) {
+      const res = await fetch(`${BASE_URL}/api/${path}/${id}`, { headers });
+      assert.equal(res.status, 200, path);
+    }
+
+    // Switched to a margewagen: the price is incl. BTW and there is no excl. amount any more.
+    const put = await fetch(`${BASE_URL}/api/quotes/${id}`, { method: 'PUT', headers, body: JSON.stringify({ tradeInVatType: 'marge', tradeInValue: 4500 }) });
+    assert.equal(put.status, 200);
+    quote = await get();
+    assert.equal(quote.tradeInVatType, 'marge');
+    assert.equal(quote.tradeInPriceBasis, null);
+    assert.equal(quote.tradeInValueExclVat, null);
+    assert.equal(quote.tradeInValue, 4500);
+
+    const bad = await fetch(`${BASE_URL}/api/quotes/${id}`, { method: 'PUT', headers, body: JSON.stringify({ tradeInVatType: 'export' }) });
+    assert.equal(bad.status, 400);
+    await fetch(`${BASE_URL}/api/quotes/${id}`, { method: 'DELETE', headers });
+  });
+
   test('a bestelbon downloads for a customer quote, but not for a showroom offer, and a rep’s large discount needs no approval', async () => {
     const adminLogin = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',

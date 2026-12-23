@@ -9,6 +9,7 @@ import { getTechnicalSpecs, getWarrantyInfo } from '../data/technicalSpecs.js';
 import { requireAuth, blockPendingPasswordChange } from '../middleware/auth.js';
 import { LOCALE, PDF, resolveLang, translateFuel, translateTransmission, powerUnit, fuelKicker, translateAccessoryName, DELIVERY_PACK_NAME, deliveryPackContents, usedCarLines } from '../i18n/translate.js';
 import { formatQuoteNumber } from '../utils/quoteNumber.js';
+import { tradeInAmounts, tradeInLegal } from '../data/tradeInVat.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Exported (with registerFonts and resolveExteriorImagePath below) for the bestelbon in
@@ -128,6 +129,45 @@ export function resolveExteriorImagePath(vehicle, items) {
 const PAGE_LEFT = 40;
 const PAGE_RIGHT = 550;
 const CONTENT_WIDTH = PAGE_RIGHT - PAGE_LEFT;
+
+// The legal wording for an inruilwagen (data/tradeInVat.js), in small grey type across the
+// page under the totals box. A BTW-wagen gets the full text with footnote (1) — the amount
+// excl. BTW and incl. 21% BTW on 50% of the maatstaf van heffing — and footnote (2); a
+// margewagen only the heading and the ownership line (no BTW is stated separately under the
+// margeregeling). Returns the height used; with measure, only measures.
+function drawTradeInLegal(doc, x, y, width, amounts, L, { measure = false } = {}) {
+  const isBtw = amounts.vatType === 'btw';
+  const size = 7;
+  const gap = 3;
+  const amountWidth = 70;
+  const blocks = [
+    { text: `${L.heading}${isBtw ? ' (1)' : ''}`, font: 'Inter-Bold' },
+    { text: L.ownership },
+    ...(isBtw ? [
+      { text: L.halfVat },
+      { text: L.note1, font: 'Inter-Bold' },
+      { text: L.note1Excl, amount: amounts.excl, indent: 10 },
+      { text: L.note1HalfVat, amount: amounts.inclHalfVat, indent: 10 },
+      { text: L.note2 },
+    ] : []),
+  ];
+  let cursor = y;
+  for (const block of blocks) {
+    const indent = block.indent || 0;
+    const textWidth = width - indent - (block.amount !== undefined ? amountWidth + 10 : 0);
+    doc.font(block.font || 'Inter').fontSize(size);
+    const h = doc.heightOfString(block.text, { width: textWidth });
+    if (!measure) {
+      doc.fillColor('#666').text(block.text, x + indent, cursor, { width: textWidth });
+      if (block.amount !== undefined) {
+        doc.text(formatPrice(block.amount), x + width - amountWidth, cursor, { width: amountWidth, align: 'right' });
+      }
+    }
+    cursor += h + (block.indent ? 1 : gap);
+  }
+  if (!measure) doc.fillColor('#000');
+  return cursor - y;
+}
 
 const router = express.Router();
 
@@ -674,12 +714,16 @@ function renderQuotePdf(doc, { quote, vehicle, items }) {
 
   const hasTradeIn = quote.tradeInEnabled && quote.tradeInValue > 0;
   const boxHeight = hasTradeIn ? 128 : 80;
+  // Margewagen / BTW-wagen (null on older quotes): the legal wording goes under the box.
+  const tradeIn = tradeInAmounts(quote);
+  const tradeInLegalText = tradeIn?.vatType ? tradeInLegal(lang) : null;
+  const tradeInLegalHeight = tradeInLegalText ? drawTradeInLegal(doc, PAGE_LEFT, 0, CONTENT_WIDTH, tradeIn, tradeInLegalText, { measure: true }) + 8 : 0;
 
   // The subtotal/discount lines and the totals box below all belong to one visual unit
   // (the running price ladder) — if it doesn't fit as a whole, break before any of it
   // starts rather than splitting it awkwardly across two pages.
   const priceLadderHeight = 18 + (quote.discountAmount > 0 ? 18 : 0) + 6
-    + (hasTradeIn ? 13 : 0) + boxHeight + (hasTradeIn ? 12 : 0);
+    + (hasTradeIn ? 13 : 0) + boxHeight + (hasTradeIn ? 12 : 0) + tradeInLegalHeight;
   if (yPos + priceLadderHeight > pageBottomForTable) {
     doc.addPage();
     drawContinuationHeader(doc, docTitle, vehicleLabel, smallLogoWidth);
@@ -755,14 +799,16 @@ function renderQuotePdf(doc, { quote, vehicle, items }) {
     rowY += 24;
     doc.moveTo(boxX + boxPadding, rowY - 9).lineTo(boxX + boxWidth - boxPadding, rowY - 9).stroke('#CBD3DB');
     doc.font('Inter').fontSize(9).fillColor('#333');
-    doc.text(T.tradeInValueLabel, boxX + boxPadding, rowY, { width: labelWidth });
+    const isBtwCar = tradeIn?.vatType === 'btw';
+    const tradeInRowLabel = tradeIn?.vatType ? `${T.tradeInPriceInclVat}${isBtwCar ? ' (1)' : ''}` : T.tradeInValueLabel;
+    doc.text(tradeInRowLabel, boxX + boxPadding, rowY, { width: labelWidth });
     doc.text('-' + formatPrice(quote.tradeInValue), valueX, rowY, { width: valueWidth, align: 'right' });
 
     rowY += 20;
     doc.moveTo(boxX + boxPadding, rowY - 7).lineTo(boxX + boxWidth - boxPadding, rowY - 7).stroke('#CBD3DB');
 
     doc.font('Inter-Bold').fontSize(12).fillColor('#1F4E78');
-    doc.text(T.payableAfterTradeIn, boxX + boxPadding, rowY, { width: labelWidth });
+    doc.text(`${T.payableAfterTradeIn}${isBtwCar ? ' (2)' : ''}`, boxX + boxPadding, rowY, { width: labelWidth });
     doc.text(formatPrice(Math.max(0, quote.totalPrice - quote.tradeInValue)), valueX, rowY, { width: valueWidth, align: 'right' });
   }
 
@@ -772,6 +818,10 @@ function renderQuotePdf(doc, { quote, vehicle, items }) {
     doc.font('Inter').fontSize(7).fillColor('#999')
       .text(T.tradeInDisclaimer, boxX, yPos, { width: boxWidth, align: 'right' });
     yPos += 9;
+  }
+  if (tradeInLegalText) {
+    yPos += 8;
+    yPos += drawTradeInLegal(doc, PAGE_LEFT, yPos, CONTENT_WIDTH, tradeIn, tradeInLegalText);
   }
   yPos += 12;
 
