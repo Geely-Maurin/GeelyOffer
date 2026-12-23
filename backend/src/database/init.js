@@ -56,12 +56,14 @@ function addColumnIfMissing(database, table, column, definition) {
 // Every model the mandatory Delivery Pack is charged on.
 const DELIVERY_PACK_MODELS = ['Geely E5', 'Starray EM-i', 'Geely E2', 'Monjaro EM-i'];
 
-// Accessories (besides the Delivery Pack) that the business wants on the E2 as well as the
-// E5 / Starray. The E2 cannot tow (0 kg trailer weight), so the towing hook is not here.
-const E2_SHARED_ACCESSORY_IDS = ['delivery-pack', 'laadkabel-3fasig-6m', 'laadkabel-3fasig-8m'];
+// Accessories that the business wants on the E2 as well as the E5 / Starray. The E2 cannot
+// tow (0 kg trailer weight), so the towing hook is not here, and it cannot charge on three
+// phases, so neither are the 3-fasige laadkabels (see seedChargingCablesIfMissing).
+const E2_SHARED_ACCESSORY_IDS = ['delivery-pack'];
 
 // Same for the Monjaro EM-i, which can tow (1500 kg braked), so it gets the towing hook too.
-const MONJARO_SHARED_ACCESSORY_IDS = ['delivery-pack', 'towing-hook', 'laadkabel-3fasig-6m', 'laadkabel-3fasig-8m'];
+// It cannot charge on three phases either.
+const MONJARO_SHARED_ACCESSORY_IDS = ['delivery-pack', 'towing-hook'];
 
 // Adds a newly seeded model to the model scope of the given shared accessories on a
 // database that was seeded before that model existed. Called only at the moment the
@@ -422,6 +424,14 @@ function seedTowingHookIfMissing(database) {
 // by the business excl. BTW (€219,01 / €260,33) — stored incl. 21% BTW. Optional (mandatory
 // = 0) but non-discountable (discountable = 0), same as the towing hook: a "true accessory"
 // bolted on at full price regardless of any negotiated discount on the car itself.
+// The 3-fasige laadkabels are for the Geely E5 only: the E2, the Starray EM-i and the
+// Monjaro EM-i cannot charge on three phases. Inserted for the E5; on every boot the models
+// that can't use them are also taken off existing rows (they used to be scoped to all four
+// models), since offering one on those cars is always a mistake. Older quotes that already
+// carry a cable keep it as a line of their own (see QuoteEditor).
+const THREE_PHASE_CABLE_MODELS = ['Geely E5'];
+const NO_THREE_PHASE_MODELS = ['Geely E2', 'Starray EM-i', 'Monjaro EM-i'];
+
 function seedChargingCablesIfMissing(database) {
   const CABLES = [
     { id: 'laadkabel-3fasig-6m', name: 'Laadkabel 3 fasig (6m)', priceInclVat: 265.00 },
@@ -433,12 +443,15 @@ function seedChargingCablesIfMissing(database) {
         console.error(`Error checking for ${id} seed row:`, err);
         return;
       }
-      if (row) return;
+      if (row) {
+        restrictThreePhaseCable(database, id);
+        return;
+      }
 
       database.run(
         `INSERT INTO accessories (id, name, price, category, vehicleModels, active, mandatory, discountable)
          VALUES (?, ?, ?, ?, ?, 1, 0, 0)`,
-        [id, name, priceInclVat, 'techniek', JSON.stringify(['Geely E5', 'Starray EM-i', 'Geely E2', 'Monjaro EM-i'])],
+        [id, name, priceInclVat, 'techniek', JSON.stringify(THREE_PHASE_CABLE_MODELS)],
         (insertErr) => {
           if (insertErr) {
             console.error(`Failed to seed ${id}:`, insertErr.message);
@@ -447,6 +460,26 @@ function seedChargingCablesIfMissing(database) {
           console.log(`✓ Added ${name} accessory`);
         }
       );
+    });
+  });
+}
+
+function restrictThreePhaseCable(database, id) {
+  database.get('SELECT vehicleModels, vehicleTrims FROM accessories WHERE id = ?', [id], (err, row) => {
+    if (err || !row) return;
+    const models = JSON.parse(row.vehicleModels || '[]');
+    const trims = JSON.parse(row.vehicleTrims || '[]');
+    // A row left universal (no scope at all) would also reach those models.
+    const next = models.length === 0 && trims.length === 0
+      ? THREE_PHASE_CABLE_MODELS
+      : models.filter((m) => !NO_THREE_PHASE_MODELS.includes(m));
+    const nextTrims = trims.filter((t) => !/^(geely-e2|starray-emi|monjaro-emi)-/.test(t));
+    if (next.length === models.length && nextTrims.length === trims.length && models.length > 0) return;
+    // Never leave it with an empty scope, which would mean "every model".
+    const finalModels = next.length === 0 && nextTrims.length === 0 ? THREE_PHASE_CABLE_MODELS : next;
+    database.run('UPDATE accessories SET vehicleModels = ?, vehicleTrims = ? WHERE id = ?', [JSON.stringify(finalModels), JSON.stringify(nextTrims), id], (updateErr) => {
+      if (updateErr) console.error(`Failed to restrict ${id} to three-phase models:`, updateErr.message);
+      else console.log(`✓ ${id} is no longer offered on the E2 / Starray EM-i / Monjaro EM-i`);
     });
   });
 }

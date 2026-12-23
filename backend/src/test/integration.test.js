@@ -482,7 +482,7 @@ describe('server integration', () => {
     const cookie = extractCookie(loginRes);
 
     const accessories = await (await fetch(`${BASE_URL}/api/accessories`, { headers: { Cookie: cookie } })).json();
-    for (const id of ['delivery-pack', 'towing-hook', 'laadkabel-3fasig-6m', 'laadkabel-3fasig-8m']) {
+    for (const id of ['delivery-pack', 'towing-hook']) {
       const row = accessories.find((a) => a.id === id);
       assert.ok(row && row.vehicleModels.includes('Monjaro EM-i'), `${id} should apply to the Monjaro EM-i`);
     }
@@ -551,7 +551,7 @@ describe('server integration', () => {
     await fetch(`${BASE_URL}/api/quotes/${quote.id}`, { method: 'DELETE', headers: { Cookie: cookie } });
   });
 
-  test('the Delivery Pack is billed when sent and can be left off, and the charging cables apply to the E2', async () => {
+  test('the Delivery Pack is billed when sent and can be left off, and the 3-fasige laadkabels are E5-only', async () => {
     const loginRes = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -560,9 +560,13 @@ describe('server integration', () => {
     const cookie = extractCookie(loginRes);
 
     const accessories = await (await fetch(`${BASE_URL}/api/accessories`, { headers: { Cookie: cookie } })).json();
-    for (const id of ['delivery-pack', 'laadkabel-3fasig-6m', 'laadkabel-3fasig-8m']) {
+    const deliveryPack = accessories.find((a) => a.id === 'delivery-pack');
+    assert.ok(deliveryPack && deliveryPack.vehicleModels.includes('Geely E2'), 'delivery-pack should apply to the Geely E2');
+    // Only the E5 can charge on three phases.
+    for (const id of ['laadkabel-3fasig-6m', 'laadkabel-3fasig-8m']) {
       const row = accessories.find((a) => a.id === id);
-      assert.ok(row && row.vehicleModels.includes('Geely E2'), `${id} should apply to the Geely E2`);
+      assert.deepEqual(row.vehicleModels, ['Geely E5'], `${id} should only apply to the Geely E5`);
+      assert.deepEqual(row.vehicleTrims, [], `${id} should not be scoped to any other trim`);
     }
     assert.ok(!accessories.find((a) => a.id === 'towing-hook').vehicleModels.includes('Geely E2'), 'the E2 cannot tow — no towing hook');
 
