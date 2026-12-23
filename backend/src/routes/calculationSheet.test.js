@@ -73,7 +73,16 @@ test('BTW-nummer is always on the sheet, "Particulier" when there is none', asyn
 });
 
 test('deal types follow the BMS overview per model', () => {
-  assert.equal(isDealTypeAllowed('fleet_1_49', MONJARO), false);
+  // Monjaro fleet grid (DB_BL_2026024): the same figures as the E5 / Starray.
+  for (const dealType of ['fleet_1_49', 'fleet_50_99', 'fleet_100', 'leaseco', 'ayvens']) {
+    assert.equal(isDealTypeAllowed(dealType, MONJARO), true, dealType);
+    assert.deepEqual(dealSplit(dealType, MONJARO, 30000), dealSplit(dealType, E5_PRO, 30000), dealType);
+  }
+  assert.equal(dealSplit('fleet_1_49', MONJARO, 30000).geelyPct, 6);
+  assert.equal(dealSplit('fleet_50_99', MONJARO, 30000).geelyPct, 7);
+  assert.equal(dealSplit('fleet_100', MONJARO, 30000).geelyPct, 8);
+  assert.equal(dealSplit('leaseco', MONJARO, 30000).geelyPct, 12);
+  assert.equal(dealSplit('ayvens', MONJARO, 30000).geelyAmount, 0);
   assert.equal(isDealTypeAllowed('bms', MONJARO), true);
   assert.equal(isDealTypeAllowed('bms', { ...E5_PRO, bmsDiscount: null }), false);
   assert.equal(dealSplit('ayvens', E5_PRO, 30000).geelyAmount, 0);

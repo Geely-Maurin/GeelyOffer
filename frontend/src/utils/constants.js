@@ -65,12 +65,13 @@ export const DEAL_TYPE_LABELS = {
 }
 
 // Customer discount in % per deal type and model; 'bms' uses the trim's BMS amount.
-// A deal type missing for a model is not offered (the Monjaro only has the BMS action).
+// A deal type missing for a model is not offered. The Monjaro EM-i fleet grid
+// (DB_BL_2026024) has the E5 / Starray figures.
 const DEAL_DISCOUNT_PCT = {
   'Geely E2': { fleet_1_49: 9, fleet_50_99: 11, fleet_100: 13, leaseco: 17, ayvens: 3 },
   'Geely E5': { fleet_1_49: 9, fleet_50_99: 11, fleet_100: 13, leaseco: 17, ayvens: 5 },
   'Starray EM-i': { fleet_1_49: 9, fleet_50_99: 11, fleet_100: 13, leaseco: 17, ayvens: 5 },
-  'Monjaro EM-i': {},
+  'Monjaro EM-i': { fleet_1_49: 9, fleet_50_99: 11, fleet_100: 13, leaseco: 17, ayvens: 5 },
 }
 
 const BMS_MODELS = ['Geely E2', 'Geely E5', 'Starray EM-i', 'Monjaro EM-i']

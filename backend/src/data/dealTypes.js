@@ -56,18 +56,15 @@ const E5_STARRAY = {
   },
 };
 
-const MONJARO = {
-  marginPct: 8,
-  deals: {
-    bms: { shipIn: 2 },
-  },
-};
-
+// The Monjaro EM-i fleet grid (dealer bulletin DB_BL_2026024, valid 01/12/2026 to
+// 28/02/2027, terms in BL_2026_024) has exactly the E5 / Starray figures on all four trims:
+// 8% margin, fleet 9 / 11 / 13% with 3 / 4 / 5% ship-in, leaseco 17% with 5%, Ayvens 5%
+// fully shipped in by the dealer.
 const MODEL_RULES = {
   'Geely E2': E2,
   'Geely E5': E5_STARRAY,
   'Starray EM-i': E5_STARRAY,
-  'Monjaro EM-i': MONJARO,
+  'Monjaro EM-i': E5_STARRAY,
 };
 
 // A model added later in Beheer gets the usual 8% margin and no Geely action until it is
