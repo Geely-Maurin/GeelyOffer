@@ -78,7 +78,7 @@ const MODEL_LINES = {
   'Starray EM-i': {
     title: 'GEELY STARRAY EM-I',
     drivetrain: 'Hybride rechargeable – 1.5i 4 cyl. – Automatique – batterie LFP',
-    trims: { PRO: '18,4 kWh - 193 kW - 262 ch', 'PRO+': '29,8 kWh - 193 kW - 262 ch', 'MAX+': '29,8 kWh - 193 kW - 262 ch' },
+    trims: { PRO: '18,4 kWh - 193 kW - 262 ch', 'PRO+': '29,8 kWh - 193 kW - 262 ch', 'MAX+': '29,8 kWh - 193 kW - 262 ch', ULTRA: '220 kW - 306 ch - AWD' },
   },
   'Monjaro EM-i': {
     title: 'GEELY MONJARO EM-I',

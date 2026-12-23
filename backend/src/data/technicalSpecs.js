@@ -3,6 +3,12 @@ import { DRIVETRAIN_LABELS } from './drivetrain.js';
 // Transcribed from the official Geely price lists (juli 2026): "BE - Prijslijst Geely E5 -
 // NL.pdf" and "BE - Prijslijst Starray EM-i - NL.pdf". Values that differ by trim (PRO /
 // PRO+ / MAX+) are looked up per model; everything else is shared across the range.
+// The Starray EM-i ULTRA (prijslijst november 2026) is a MAX+ with e-AWD and 220 kW / 306 pk;
+// that price list only gives its power, consumption and CO₂ (and 4 cyl. / 1.499 cc).
+// Only what that list states, or what the body and equipment share with the MAX+ (tyres,
+// dimensions, suspension), is shown for ULTRA; every powertrain, battery, charging, weight,
+// range and performance figure it doesn't give is null and left off the offer — never
+// copied from the MAX+.
 
 // The Monjaro EM-i spec table has two columns: PRO / MAX (front-wheel drive, 18,4 kWh) and
 // PRO+ / ULTRA (e-AWD, 29,8 kWh). Picks the value for this trim's column.
@@ -54,16 +60,16 @@ export const TECHNICAL_SPECS = {
 
   'Starray EM-i': {
     drivetrain: (model) => [
-      { label: 'Systeemvermogen', value: '262 pk · 193 kW' },
+      { label: 'Systeemvermogen', value: model === 'ULTRA' ? '306 pk · 220 kW' : '262 pk · 193 kW' },
       { label: 'Systeem', value: 'GEELY EM-i Hybrid System' },
-      { label: 'Verbrandingsmotor', value: '1.5L 4 cilinders · 73 kW / 125 Nm' },
-      { label: 'Elektromotor', value: '160 kW / 262 Nm' },
-      { label: 'Transmissie', value: '1DHT Automatic' },
-      { label: 'Batterijtype', value: 'LFP' },
-      { label: 'Batterijcapaciteit', value: { PRO: '18,4 kWh', 'PRO+': '29,8 kWh', 'MAX+': '29,8 kWh' }[model] },
-      { label: 'Brandstoftank', value: '51 L' },
-      { label: 'Brandstofsoort', value: '#95 E10' },
-      { label: 'Emissienorm', value: 'Euro 6e-bis' },
+      { label: 'Verbrandingsmotor', value: model === 'ULTRA' ? '1.5L 4 cilinders' : '1.5L 4 cilinders · 73 kW / 125 Nm' },
+      { label: 'Elektromotor', value: model === 'ULTRA' ? null : '160 kW / 262 Nm' },
+      { label: 'Transmissie', value: model === 'ULTRA' ? null : '1DHT Automatic' },
+      { label: 'Batterijtype', value: model === 'ULTRA' ? null : 'LFP' },
+      { label: 'Batterijcapaciteit', value: { PRO: '18,4 kWh', 'PRO+': '29,8 kWh', 'MAX+': '29,8 kWh', ULTRA: null }[model] },
+      { label: 'Brandstoftank', value: model === 'ULTRA' ? null : '51 L' },
+      { label: 'Brandstofsoort', value: model === 'ULTRA' ? null : '#95 E10' },
+      { label: 'Emissienorm', value: model === 'ULTRA' ? null : 'Euro 6e-bis' },
     ],
     chassis: (model) => [
       { label: 'Carrosserie', value: 'SUV · 5 zitplaatsen' },
@@ -72,34 +78,34 @@ export const TECHNICAL_SPECS = {
       { label: 'Vering achter', value: 'Multilink' },
       { label: 'Remmen', value: 'Voor geventileerd / achter massief' },
       { label: 'Draaicirkel', value: '10,4 m' },
-      { label: 'Banden', value: { PRO: '225/55 R18', 'PRO+': '235/50 R19', 'MAX+': '235/50 R19' }[model] },
-      { label: 'Rijmodi', value: 'Pure · Hybrid · Power' },
+      { label: 'Banden', value: { PRO: '225/55 R18', 'PRO+': '235/50 R19', 'MAX+': '235/50 R19', ULTRA: '235/50 R19' }[model] },
+      { label: 'Rijmodi', value: model === 'ULTRA' ? null : 'Pure · Hybrid · Power' },
     ],
     performance: (model) => [
-      { label: 'Topsnelheid', value: '170 km/u' },
-      { label: '0–100 km/u', value: { PRO: '8 s', 'PRO+': '8,2 s', 'MAX+': '8,2 s' }[model] },
-      { label: 'Brandstofverbruik', value: { PRO: '2,4 L/100 km', 'PRO+': '1,5 L/100 km', 'MAX+': '1,5 L/100 km' }[model] },
-      { label: 'CO₂-uitstoot', value: { PRO: '54 g/km', 'PRO+': '33 g/km', 'MAX+': '33 g/km' }[model] },
+      { label: 'Topsnelheid', value: model === 'ULTRA' ? null : '170 km/u' },
+      { label: '0–100 km/u', value: { PRO: '8 s', 'PRO+': '8,2 s', 'MAX+': '8,2 s', ULTRA: null }[model] },
+      { label: 'Brandstofverbruik', value: { PRO: '2,4 L/100 km', 'PRO+': '1,5 L/100 km', 'MAX+': '1,5 L/100 km', ULTRA: '1,7 L/100 km' }[model] },
+      { label: 'CO₂-uitstoot', value: { PRO: '54 g/km', 'PRO+': '33 g/km', 'MAX+': '33 g/km', ULTRA: '38 g/km' }[model] },
     ],
     weight: (model) => [
-      { label: 'Leeggewicht', value: { PRO: '1.702 kg', 'PRO+': '1.790 kg', 'MAX+': '1.790 kg' }[model] },
-      { label: 'Rijklaar gewicht', value: { PRO: '1.802 kg', 'PRO+': '1.890 kg', 'MAX+': '1.890 kg' }[model] },
-      { label: 'Aanhanger (ge-/ongeremd)', value: { PRO: 'Niet mogelijk', 'PRO+': '750 kg', 'MAX+': '750 kg' }[model] },
-      { label: 'Max. kogeldruk', value: { PRO: 'Niet mogelijk', 'PRO+': '75 kg', 'MAX+': '75 kg' }[model] },
+      { label: 'Leeggewicht', value: { PRO: '1.702 kg', 'PRO+': '1.790 kg', 'MAX+': '1.790 kg', ULTRA: null }[model] },
+      { label: 'Rijklaar gewicht', value: { PRO: '1.802 kg', 'PRO+': '1.890 kg', 'MAX+': '1.890 kg', ULTRA: null }[model] },
+      { label: 'Aanhanger (ge-/ongeremd)', value: { PRO: 'Niet mogelijk', 'PRO+': '750 kg', 'MAX+': '750 kg', ULTRA: null }[model] },
+      { label: 'Max. kogeldruk', value: { PRO: 'Niet mogelijk', 'PRO+': '75 kg', 'MAX+': '75 kg', ULTRA: null }[model] },
     ],
     charging: (model) => [
-      { label: 'Elektrisch bereik (gecombineerd)', value: { PRO: '83 km', 'PRO+': '136 km', 'MAX+': '136 km' }[model] },
-      { label: 'Elektrisch bereik (stad)', value: { PRO: '112 km', 'PRO+': '185 km', 'MAX+': '185 km' }[model] },
-      { label: 'Totale actieradius', value: { PRO: '1.002 km', 'PRO+': '1.055 km', 'MAX+': '1.055 km' }[model] },
-      { label: 'AC-laden 25–100%', value: { PRO: '3 u', 'PRO+': '4,6 u', 'MAX+': '4,6 u' }[model] },
-      { label: 'Max. AC-vermogen', value: '6,6 kW' },
-      { label: 'DC-snelladen 30–80%', value: { PRO: '20 min · max. 30 kW', 'PRO+': '16 min · max. 60 kW', 'MAX+': '16 min · max. 60 kW' }[model] },
+      { label: 'Elektrisch bereik (gecombineerd)', value: { PRO: '83 km', 'PRO+': '136 km', 'MAX+': '136 km', ULTRA: null }[model] },
+      { label: 'Elektrisch bereik (stad)', value: { PRO: '112 km', 'PRO+': '185 km', 'MAX+': '185 km', ULTRA: null }[model] },
+      { label: 'Totale actieradius', value: { PRO: '1.002 km', 'PRO+': '1.055 km', 'MAX+': '1.055 km', ULTRA: null }[model] },
+      { label: 'AC-laden 25–100%', value: { PRO: '3 u', 'PRO+': '4,6 u', 'MAX+': '4,6 u', ULTRA: null }[model] },
+      { label: 'Max. AC-vermogen', value: model === 'ULTRA' ? null : '6,6 kW' },
+      { label: 'DC-snelladen 30–80%', value: { PRO: '20 min · max. 30 kW', 'PRO+': '16 min · max. 60 kW', 'MAX+': '16 min · max. 60 kW', ULTRA: null }[model] },
     ],
-    dimensions: () => [
+    dimensions: (model) => [
       { label: 'Lengte × breedte × hoogte', value: '4.740 × 1.905 × 1.685 mm' },
       { label: 'Wielbasis', value: '2.755 mm' },
       { label: 'Overhang voor / achter', value: '968 / 1.017 mm' },
-      { label: 'Kofferbak (rechtop / plat)', value: '528 / 2.065 liter' },
+      { label: 'Kofferbak (rechtop / plat)', value: model === 'ULTRA' ? null : '528 / 2.065 liter' },
     ],
   },
 
@@ -216,7 +222,9 @@ export function getTechnicalSpecs(vehicleName, model, lang = 'nl', drivetrain = 
   if (!data) return null;
   const sections = Object.fromEntries(
     ['drivetrain', 'chassis', 'performance', 'weight', 'charging', 'dimensions']
-      .map((key) => [key, withDrivetrain(data[key](model), drivetrain)])
+      // A null value is a figure the price list doesn't give for this trim (e.g. the
+      // Starray EM-i ULTRA's weight and range): the row is left out, never guessed.
+      .map((key) => [key, withDrivetrain(data[key](model).filter((row) => row.value != null), drivetrain)])
   );
   if (lang !== 'fr') return sections;
   return Object.fromEntries(

@@ -139,10 +139,10 @@ describe('server integration', () => {
 
     const vehiclesRes = await fetch(`${BASE_URL}/api/vehicles`, { headers: { Cookie: cookie } });
     const vehicles = await vehiclesRes.json();
-    // 3x E5, 3x Starray EM-i, 3x Geely E2 (seedGeelyE2IfMissing in database/init.js), 4x
+    // 3x E5, 4x Starray EM-i (the ULTRA by seedStarrayUltraIfMissing), 3x Geely E2 (seedGeelyE2IfMissing in database/init.js), 4x
     // Monjaro EM-i (seedMonjaroEmiIfMissing). The old "coming soon" E2 placeholder row must
     // be gone.
-    assert.equal(vehicles.length, 13);
+    assert.equal(vehicles.length, 14);
     assert.deepEqual(
       vehicles.filter((v) => v.name === 'Geely E2').map((v) => [v.model, v.basePrice]).sort(),
       [['MAX', 23990], ['PRO', 21490], ['ULTRA', 26990]]
@@ -177,7 +177,7 @@ describe('server integration', () => {
     const drives = Object.fromEntries(vehicles.map((v) => [`${v.name} ${v.model}`, v.drivetrain]));
     assert.deepEqual(drives, {
       'Geely E5 PRO': 'FWD', 'Geely E5 PRO+': 'FWD', 'Geely E5 MAX+': 'FWD',
-      'Starray EM-i PRO': 'FWD', 'Starray EM-i PRO+': 'FWD', 'Starray EM-i MAX+': 'FWD',
+      'Starray EM-i PRO': 'FWD', 'Starray EM-i PRO+': 'FWD', 'Starray EM-i MAX+': 'FWD', 'Starray EM-i ULTRA': 'AWD',
       'Geely E2 PRO': 'RWD', 'Geely E2 MAX': 'RWD', 'Geely E2 ULTRA': 'RWD',
       'Monjaro EM-i PRO': 'FWD', 'Monjaro EM-i MAX': 'FWD', 'Monjaro EM-i PRO+': 'AWD', 'Monjaro EM-i ULTRA': 'AWD',
     });
@@ -207,7 +207,7 @@ describe('server integration', () => {
     assert.deepEqual(bms, {
       'Geely E2 PRO': 2066.12, 'Geely E2 MAX': 2479.34, 'Geely E2 ULTRA': 2479.34,
       'Geely E5 PRO': 5371.9, 'Geely E5 PRO+': 5214.88, 'Geely E5 MAX+': 5388.43,
-      'Starray EM-i PRO': 4049.59, 'Starray EM-i PRO+': 4223.14, 'Starray EM-i MAX+': 4396.69,
+      'Starray EM-i PRO': 4049.59, 'Starray EM-i PRO+': 4223.14, 'Starray EM-i MAX+': 4396.69, 'Starray EM-i ULTRA': 4570.25,
       'Monjaro EM-i PRO': 3966.94, 'Monjaro EM-i MAX': 4140.49, 'Monjaro EM-i PRO+': 4314.05, 'Monjaro EM-i ULTRA': 4487.6,
     });
 

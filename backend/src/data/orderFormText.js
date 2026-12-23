@@ -92,7 +92,7 @@ export const MODEL_LINES = {
   'Starray EM-i': {
     title: 'GEELY STARRAY EM-I',
     drivetrain: 'Plug-In Hybrid – 1.5i 4 Cyl – Automaat – LFP batterij',
-    trims: { PRO: '18,4 kWh - 193 kW - 262 pk', 'PRO+': '29,8 kWh - 193 kW - 262 pk', 'MAX+': '29,8 kWh - 193 kW - 262 pk' },
+    trims: { PRO: '18,4 kWh - 193 kW - 262 pk', 'PRO+': '29,8 kWh - 193 kW - 262 pk', 'MAX+': '29,8 kWh - 193 kW - 262 pk', ULTRA: '220 kW - 306 pk - AWD' },
   },
   // No paper template for the Monjaro yet — written in the Starray's format from its price
   // list.

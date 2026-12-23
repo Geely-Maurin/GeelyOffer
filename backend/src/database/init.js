@@ -280,6 +280,61 @@ function seedMonjaroEmiIfMissing(database) {
   });
 }
 
+// Starray EM-i ULTRA, from "Pricelist Starray EM-i - November 2026 Belux" (prices valid
+// 31.12.2026): a MAX+ with e-AWD and 220 kW / 306 pk, 1,7 L/100 km, 38 g/km CO₂,
+// €39.490 incl. BTW. Only what that list states is stored: no battery, charger or range
+// figures (not copied from the MAX+). torque follows the other Starray rows, which hold the
+// system output in kW there.
+const STARRAY_EMI_ULTRA = {
+  id: 'starray-emi-ultra',
+  model: 'ULTRA',
+  basePrice: 39490,
+  power: 306,
+  torque: 220,
+  consumption: 1.7,
+  specifications: { category: 'SUV Plug-in Hybrid', wheels: '19 inch' },
+};
+
+// Runs on every boot (same reasoning as seedGeelyE2IfMissing): insert-only, so a price an
+// admin later edits in Beheer → Voertuigen is never overwritten. The Amber Brown upholstery
+// is MAX+/ULTRA-only; if an admin narrowed it to the MAX+ trim in Beheer → Opties, the
+// ULTRA is added to that list when the trim is first seeded.
+function seedStarrayUltraIfMissing(database) {
+  const trim = STARRAY_EMI_ULTRA;
+  database.get('SELECT id FROM vehicles WHERE id = ?', [trim.id], (err, row) => {
+    if (err) {
+      console.error(`Error checking for ${trim.id} seed row:`, err.message);
+      return;
+    }
+    if (row) {
+      retireHandAddedDuplicates(database, 'Starray EM-i', trim);
+      return;
+    }
+
+    database.run(
+      `INSERT INTO vehicles (id, name, model, basePrice, fuel, transmission, power, torque, consumption, specifications, imageUrl, comingSoon, drivetrain, bmsDiscount)
+       VALUES (?, 'Starray EM-i', ?, ?, 'Plug-in Hybrid', 'Automatisch', ?, ?, ?, ?, '🔌', 0, ?, ?)`,
+      [trim.id, trim.model, trim.basePrice, trim.power, trim.torque, trim.consumption, JSON.stringify(trim.specifications), defaultDrivetrain('Starray EM-i', trim.model), defaultBmsDiscount('Starray EM-i', trim.model)],
+      (insertErr) => {
+        if (insertErr) {
+          console.error(`Failed to seed ${trim.id}:`, insertErr.message);
+          return;
+        }
+        console.log('✓ Added Starray EM-i ULTRA');
+        retireHandAddedDuplicates(database, 'Starray EM-i', trim);
+        database.all(`SELECT id, vehicleTrims FROM accessories WHERE vehicleTrims LIKE '%starray-emi-max-plus%'`, (selErr, rows) => {
+          if (selErr) return console.error('Error reading MAX+-scoped accessories:', selErr.message);
+          rows.forEach((acc) => {
+            const trims = JSON.parse(acc.vehicleTrims || '[]');
+            if (!trims.includes('starray-emi-max-plus') || trims.includes(trim.id)) return;
+            database.run('UPDATE accessories SET vehicleTrims = ? WHERE id = ?', [JSON.stringify([...trims, trim.id]), acc.id]);
+          });
+        });
+      }
+    );
+  });
+}
+
 // Runs on every boot (same reasoning as seedGeelyE2IfMissing) so this mandatory fee
 // reaches databases that were already seeded before it existed. Price is entered as
 // €784.30 excl. BTW by the business — stored incl. 21% BTW (€949.00) like every other
@@ -1285,6 +1340,7 @@ export function initializeDatabase() {
 
     seedGeelyE2IfMissing(database);
     seedMonjaroEmiIfMissing(database);
+    seedStarrayUltraIfMissing(database);
     backfillVehicleDrivetrainIfMissing(database);
     backfillVehicleBmsDiscountIfMissing(database);
     seedBranchesIfEmpty(database);

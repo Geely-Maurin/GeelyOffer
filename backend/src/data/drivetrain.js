@@ -9,8 +9,9 @@ export const DRIVETRAINS = ['FWD', 'RWD', 'AWD'];
 export function defaultDrivetrain(name, model) {
   switch (name) {
     case 'Geely E5':
-    case 'Starray EM-i':
       return 'FWD';
+    case 'Starray EM-i':
+      return String(model).trim().toUpperCase() === 'ULTRA' ? 'AWD' : 'FWD';
     case 'Geely E2':
       return 'RWD';
     case 'Monjaro EM-i':

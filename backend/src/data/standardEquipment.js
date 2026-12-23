@@ -467,7 +467,9 @@ export function getStandardEquipment(vehicleName, model, lang = 'nl') {
   const data = STANDARD_EQUIPMENT[vehicleName];
   if (!data) return [];
 
-  const removals = model === 'MAX+' ? (data.maxPlusRemovals || []) : [];
+  // The Starray EM-i ULTRA has the MAX+ equipment (it is a MAX+ with e-AWD).
+  const maxPlusLevel = model === 'MAX+' || (vehicleName === 'Starray EM-i' && model === 'ULTRA');
+  const removals = maxPlusLevel ? (data.maxPlusRemovals || []) : [];
   const categories = data.base
     .map(group => ({
       category: group.category,
@@ -478,7 +480,7 @@ export function getStandardEquipment(vehicleName, model, lang = 'nl') {
     }))
     .filter(group => group.items.length > 0);
 
-  if (model === 'MAX+' && data.maxPlusAdditional) {
+  if (maxPlusLevel && data.maxPlusAdditional) {
     for (const extra of data.maxPlusAdditional) {
       const existing = categories.find(c => c.category === extra.category);
       if (existing) {

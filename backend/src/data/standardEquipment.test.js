@@ -95,4 +95,9 @@ describe('getStandardEquipment', () => {
       assert.equal(new Set(categories).size, categories.length, `${name} ${model} has duplicate category names`);
     }
   });
+
+  test('the Starray EM-i ULTRA has exactly the MAX+ equipment', () => {
+    assert.deepEqual(getStandardEquipment('Starray EM-i', 'ULTRA'), getStandardEquipment('Starray EM-i', 'MAX+'));
+    assert.deepEqual(getStandardEquipment('Starray EM-i', 'ULTRA', 'fr'), getStandardEquipment('Starray EM-i', 'MAX+', 'fr'));
+  });
 });
